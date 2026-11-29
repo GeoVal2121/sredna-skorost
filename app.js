@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.11.29-2";
+  var APP_VERSION = "2026.11.29-3";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -247,7 +247,7 @@
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
     keepAwake();
     $("go").textContent = "Стоп"; $("go").classList.add("on");
-    $("nearest").textContent = "Търся GPS сигнал…";
+    $("idle").hidden = !!tracker.active; $("nearest").textContent = "Търся GPS сигнал…";
   }
   function stop() {
     if (watchId != null) navigator.geolocation.clearWatch(watchId);
@@ -314,7 +314,7 @@
   function render(t) {
     $("spd").textContent = tracker.last && tracker.speedValid && (demoTimer || Date.now() - tracker.last.t <= 3000) ? (tracker.speedEstimated ? "≈" : "") + r0(tracker.speed) : "–";
     var st = tracker.activeState(t);
-    $("act").hidden = !st; $("idle").hidden = !!st;
+    $("act").hidden = !st; $("idle").hidden = !!st || (!!tracker.last && !tracker.cands.length);
     // километражът свети в червено, когато средната в зоната е над лимита; оранжев кант при текуща скорост над лимита
     $("spdBox").classList.toggle("over", !!st && st.status === "over");
     $("spdBox").classList.toggle("fast", !!st && st.status !== "over" && tracker.speed > st.sec.limit);
@@ -338,10 +338,7 @@
       $("aNote").textContent = tracker.active.approx ? "Началната рамка е пропусната: средната е изчислена приблизително." :
         (pa === "approx" || pb === "approx") ? "Приблизителни рамки: началото и краят може да се отчетат с 1–2 км разлика." : "";
     } else {
-      var n = tracker.nearest();
       if (tracker.cands.length) $("nearest").textContent = "Мина под рамка — определям посоката…";
-      else if (n) $("nearest").innerHTML = "Най-близко начало на отсечка:<br><b style='color:var(--tx)'>" + n.sec.roadName + " · " + n.sec.from + " → " + n.sec.to +
-        "</b><br>на " + (n.dist / 1000).toFixed(1).replace(".", ",") + " км по права линия";
     }
   }
   function renderList() {

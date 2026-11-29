@@ -296,7 +296,7 @@
   function render(){
     var h=data?data.times.indexOf(time/1000):-1;
     drawRisks(h);
-    if(active){placesDirty=true;map.triggerRepaint();}else zoneMarkers();
+    if(active && !api.streetView){placesDirty=true;map.triggerRepaint();}else zoneMarkers();
     if(!active||h<0){if(active&&data)status('Няма данни за този час.',true);return;}
     loadRiskEvidence();
     if(active&&data)status(h>=0?'Open-Meteo · ICON-EU за общия слой (~25 км). Рисковете се проверяват отделно в 3 вътрешни точки с ICON-EU и GFS. Общинският контур не е точната граница на явлението. Липсата на зона не изключва локална мъгла или поледица.':'Няма данни за зоните за този час.',h<0);
