@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.11.29-9";
+  var APP_VERSION = "2026.11.29-10";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -25,6 +25,7 @@
     for (var k in manual) o[k] = { p: manual[k], src: "manual" };
     return o;
   }
+  SSCore.addEuropeanSections(SS_DATA, window.SS_EU_TRACKS || [], SS_DIRECTION_GEO);
   function rebuild() {
     if (!model) {
       model = SSCore.buildModel(SS_DATA, overrides());
@@ -235,6 +236,7 @@
     if (!tracker.active && !demoTimer) recover(fix, previous);
     if (!demoTimer) saveAct(fix.t);
     if (!demoTimer && store.get("run", 0) && Date.now() - store.get("run", 0) > 60e3) store.set("run", Date.now());
+    if (cfg.cams) camWatch.cams = (window.SS_CAMS||[]).concat(window.euCamerasIn(fix.lon-.06,fix.lat-.015,fix.lon+.06,fix.lat+.015));
     if (cfg.cams) camWatch.feed({ p: [fix.lat, fix.lon], t: fix.t, speed: tracker.speed, heading: fix.heading }).forEach(onCam);
     render(fix.t);
     roadLimit(fix);

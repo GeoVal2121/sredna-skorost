@@ -66,6 +66,19 @@
       })(k);
     }
   }
+  var regionalTiles = new Map();
+  function regionalWays(p, onReady) {
+    if (p[0]<30 || p[0]>=87 || p[1]<-36 || p[1]>=78) return [];
+    var key=Math.floor(p[0]*20)+','+Math.floor(p[1]*20), cached=regionalTiles.get(key);
+    if (cached && (cached.ways || Date.now()<cached.retry)) return cached.ways || [];
+    if (regionalTiles.size>=24) regionalTiles.delete(regionalTiles.keys().next().value);
+    regionalTiles.set(key,{retry:Date.now()+60000});
+    fetch('/.netlify/functions/europe-road-limits?tile='+key,{signal:AbortSignal.timeout(20000)})
+      .then(function(r){if(!r.ok)throw Error();return r.json();})
+      .then(function(ways){if(Array.isArray(ways)){regionalTiles.set(key,{ways:ways});if(onReady)onReady();}})
+      .catch(function(){});
+    return [];
+  }
   function waysAt(p) {
     var keys = {}, ways = [];
     for (var di = -1; di <= 1; di++) for (var dj = -1; dj <= 1; dj++) {
@@ -77,9 +90,10 @@
 
   // roadAt(p) → { cls, urban } от картата (по желание)
   function feed(p, heading, kmh, roadAt, onReady) {
-    ensure(p, onReady);
-    var v = match(waysAt(p), p, kmh > 7 ? heading : null);
-    if (!v && roadAt) {
+    var bg = root.SSWeather && root.SSWeather.countryAt(p[1],p[0]) === 'bulgaria';
+    if (bg) ensure(p, onReady);
+    var v = match(bg ? waysAt(p) : regionalWays(p,onReady), p, kmh > 7 ? heading : null);
+    if (!v && bg && roadAt) {
       var r = roadAt(p);
       if (r && r.cls === "motorway") v = 140;
       else if (r && r.cls === "minor" && r.urban) v = 50;

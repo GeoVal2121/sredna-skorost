@@ -1,18 +1,34 @@
 // Fixed regional grid: no route, device location, API key or arbitrary proxy URL.
-const grid = {west:22, south:41.1, step:0.3, cols:24, rows:12};
+const bulgaria = {west:22, south:41.1, step:0.3, cols:24, rows:12};
 const fields = ['temperature_2m','cloud_cover','precipitation','snowfall','wind_speed_10m','wind_direction_10m','weather_code','visibility','relative_humidity_2m'];
-let cached, pending;
+const regions = new Map();
 export default async function handler(request) {
   if (request.method !== 'GET') return new Response('Method not allowed',{status:405});
-  if (new URL(request.url).search && !['?v=3','?v=4','?v=5'].includes(new URL(request.url).search)) return new Response('No parameters supported',{status:400});
+  const query = new URL(request.url).search;
+  const tile = /^\?tile=(-?\d{1,2}),([0-9]{2})$/.exec(query);
+  let grid = bulgaria;
+  if (tile && +tile[1] >= -36 && +tile[1] <= 72 && +tile[1] % 6 === 0 && +tile[2] >= 30 && +tile[2] <= 84 && +tile[2] % 3 === 0) {
+    grid = {west:+tile[1]-.3, south:+tile[2]-.3, step:.3, cols:23, rows:13};
+  } else if (query && !['?v=3','?v=4','?v=5'].includes(query)) return new Response('No parameters supported',{status:400});
+  const key = grid === bulgaria ? 'bg' : tile[0];
+  if (!regions.has(key)) {
+    if (regions.size >= 8) {
+      const idle = [...regions].find(([,entry]) => !entry.pending);
+      if (!idle) return new Response('Busy',{status:503});
+      regions.delete(idle[0]);
+    }
+    regions.set(key,{});
+  }
+  const entry = regions.get(key);
+  const model = grid === bulgaria ? 'icon_eu' : 'best_match';
   try {
-    if (!cached || Date.now()-cached.generated>3600000) {
-      if(!pending)pending=(async()=>{
+    if (!entry.cached || Date.now()-entry.cached.generated>3600000) {
+      if(!entry.pending)entry.pending=(async()=>{
       const points=Array.from({length:grid.cols*grid.rows},(_,i)=>[
         (grid.south+Math.floor(i/grid.cols)*grid.step).toFixed(2),
         (grid.west+i%grid.cols*grid.step).toFixed(2)]);
       const url=new URL('https://api.open-meteo.com/v1/forecast');
-      url.search=new URLSearchParams({latitude:points.map(p=>p[0]).join(','),longitude:points.map(p=>p[1]).join(','),hourly:fields.join(','),models:'icon_eu',forecast_hours:'60',past_hours:'3',timezone:'GMT',timeformat:'unixtime',wind_speed_unit:'kmh'});
+      url.search=new URLSearchParams({latitude:points.map(p=>p[0]).join(','),longitude:points.map(p=>p[1]).join(','),hourly:fields.join(','),models:model,forecast_hours:'60',past_hours:'3',timezone:'GMT',timeformat:'unixtime',wind_speed_unit:'kmh'});
       const response=await fetch(url,{signal:AbortSignal.timeout(20000),redirect:'error'});
       if(!response.ok||!/json/i.test(response.headers.get('content-type')||''))throw new Error('Upstream status '+response.status);
       const results=await response.json();
@@ -34,10 +50,11 @@ export default async function handler(request) {
         values[5]=speed.map((v,i)=>v===null||direction[i]===null?null:Math.round(-v*Math.cos(direction[i]*Math.PI/180)*100)/100);
         return values;
       });
-      return {grid,times,cells,model:'icon_eu',windComponents:'towards-east-north-kmh',generated:Date.now()};
-      })().finally(()=>{pending=undefined;});
-      cached=await pending;
+      return {grid,times,cells,model,windComponents:'towards-east-north-kmh',generated:Date.now()};
+      })().finally(()=>{entry.pending=undefined;});
+      entry.cached=await entry.pending;
     }
+    const cached=entry.cached;
     const ttl=Math.max(1,Math.floor((cached.generated+3600000-Date.now())/1000));
     return Response.json(cached,{headers:{'Cache-Control':'public, max-age='+Math.min(60,ttl),'Netlify-CDN-Cache-Control':'public, durable, max-age='+ttl,'X-Content-Type-Options':'nosniff'}});
   } catch(error) {

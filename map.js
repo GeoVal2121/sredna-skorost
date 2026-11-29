@@ -114,7 +114,9 @@
   }
   function camsGeo() {
     var on = App.cfg.cams !== false;
-    return { type: "FeatureCollection", features: on ? (window.SS_CAMS || []).map(function (c) {
+    var b=map.getBounds(),rows=window.SS_CAMS || [];
+    if(on && map.getZoom()>=8) rows=rows.concat(window.euCamerasIn(b.getWest(),b.getSouth(),b.getEast(),b.getNorth()));
+    return { type: "FeatureCollection", features: on ? rows.map(function (c) {
       return { type: "Feature", geometry: { type: "Point", coordinates: [c[1], c[0]] }, properties: { lim: c[2] ? String(c[2]) : "", town: c[3], loc: c[4] } };
     }) : [] };
   }
@@ -202,7 +204,7 @@
       if (!map.hasImage("cam")) map.addImage("cam", camIcon(), { pixelRatio: 2 });
       map.addSource("eu-average", { type: "geojson", data: {type:"FeatureCollection",features:[]},
         attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>' });
-      addBelow({id:"eu-average-road",type:"line",source:"eu-average",minzoom:8,filter:["==","$type","LineString"],
+      addBelow({id:"eu-average-road",type:"line",source:"eu-average",minzoom:8,filter:["all",["==",["geometry-type"],"LineString"],["!",["in",["get","osm"],["literal",(window.SS_EU_TRACKS||[]).map(function(row){return "relation/"+row[0];})]]]],
         paint:{"line-color":"#e98217","line-width":4,"line-opacity":0.85}});
       map.addLayer({id:"eu-average-camera",type:"symbol",source:"eu-average",minzoom:8,filter:["==","$type","Point"],
         layout:{"icon-image":"cam","icon-size":0.85,"icon-allow-overlap":true}});
@@ -242,7 +244,7 @@
         if (clickedPoint(e)) return;
         var p = e.features[0].properties, section = App.model().sections.find(function (s) { return s.id === p.id; });
         showInfo(e, section.from + " → " + section.to, section.roadName,
-          kmLabel(p.L) + " км · ограничение " + p.limit + " км/ч · " + (p.up == 1 ? "предстояща" : "сертифицирана"));
+          kmLabel(p.L) + " км · ограничение " + p.limit + " км/ч · " + (Number.parseInt(p.id, 10) >= 1000000000 ? "по данни на OpenStreetMap" : p.up == 1 ? "предстояща" : "сертифицирана"));
       });
       map.on("click", "cams", function (e) {
         if (clickedPoint(e)) return;
@@ -257,6 +259,12 @@
     });
     // ръчно местене на картата спира следването
     // местене с пръст спира следването за 8 сек.; мащабиране/въртене не го спират
+    function refreshCameraView(){
+      var source=map && map.getSource("cams");
+      if(source)source.setData(camsGeo());
+    }
+    map.on("moveend",refreshCameraView);
+    window.addEventListener('eu-cameras-loaded',refreshCameraView);
     map.on("zoomend", updateEuropeCameras);
     map.on("click", ["eu-average-camera","eu-average-road"], function(e) {
       var p = e.features[0].properties;

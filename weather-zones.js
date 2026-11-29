@@ -39,7 +39,7 @@
     var v=sample(data,h,lon,lat),g=data.grid;if(!v)return [];
     // WMO categories use the nearest model cell, never interpolation.
     var cell=data.cells[Math.round((lat-g.south)/g.step)*g.cols+Math.round((lon-g.west)/g.step)],code=cell[6]?cell[6][h]:null,result=[];
-    var fog=data.model==='icon_eu'&&fogSignal(code,cell[7]&&cell[7][h],cell[8]&&cell[8][h]);
+    var fog=(data.model==='icon_eu'||data.model==='best_match')&&fogSignal(code,cell[7]&&cell[7][h],cell[8]&&cell[8][h]);
     if([56,57,66,67].includes(code)||(code===48&&fog&&Number.isFinite(cell[0][h])&&cell[0][h]<=0))result.push({kind:'ice',icon:'ice',text:'Риск от заледяване'});
     if(fog)result.push({kind:'fog',icon:'mist',text:'Възможна мъгла'});
     if([71,73,75,77,85,86].includes(code)||v[3]>=.1)result.push({kind:'snow',icon:'snowflake',text:'Сняг'});
@@ -82,14 +82,72 @@
   }
   var api={streetZoom:14,sample:sample,windAt:windAt,thermometer:thermometer,conditions:conditions,condition:condition,contains:contains,riskZones:riskZones,riskCandidates:riskCandidates,fogSignal:fogSignal,hazardSignal:hazardSignal};root.SSWeatherZones=api;if(typeof module!=='undefined')module.exports=api;
   if(typeof document==='undefined')return;
-  var map,data,pending,active=false,time=0,mode="overview";
+  var gridKey, map,data,pending,active=false,time=0,mode="overview";
   var $=function(id){return document.getElementById(id);};
   var markers=[],popup,municipalities,municipalitiesPending,municipalityFailed=false;
   var evidence={},evidenceBusy=0,evidencePending=new Set(),evidenceRetry={},evidenceFailed=false;
+  var europeanAreas, europeanView, tileIndex, riskTiles=new Map();
+  function localAreas(){return data&&data.model==='best_match'?europeanAreas:municipalities;}
+  function fetchRiskJSON(file){
+    return fetch('risk-areas/'+file+'.json',{signal:AbortSignal.timeout(15000)}).then(function(r){
+      if(!r.ok)throw Error('Missing municipal boundaries');return r.json();
+    });
+  }
+  function updateEuropeanAreas(){
+    if(!active||!data||data.model!=='best_match')return;
+    var b=map.getBounds(),c=map.getCenter(),keys=[];
+    if(map.getZoom()>=9){
+      for(var y=Math.max(Math.floor(b.getSouth()),Math.floor(c.lat)-1);y<=Math.min(Math.floor(b.getNorth()),Math.floor(c.lat)+1);y++)
+        for(var x=Math.max(Math.floor(b.getWest()),Math.floor(c.lng)-1);x<=Math.min(Math.floor(b.getEast()),Math.floor(c.lng)+1);x++)
+          keys.push(y+'_'+x);
+    }
+    var token=gridKey+':'+keys.join(',');
+    if(token===europeanView)return;
+    europeanView=token;europeanAreas=null;riskData=null;
+    drawRisks(data.times.indexOf(time/1000));
+    if(!keys.length)return;
+    if(!tileIndex)tileIndex=fetchRiskJSON('index').then(function(v){return new Set(v);}).catch(function(e){tileIndex=null;throw e;});
+    tileIndex.then(function(index){
+      return Promise.all(keys.filter(function(k){return index.has(k);}).map(function(k){
+        if(!riskTiles.has(k)){
+          if(riskTiles.size>=24)riskTiles.delete(riskTiles.keys().next().value);
+          riskTiles.set(k,fetchRiskJSON(k).catch(function(e){riskTiles.delete(k);throw e;}));
+        }
+        return riskTiles.get(k);
+      }));
+    }).then(function(tiles){
+      if(token!==europeanView||!data||data.model!=='best_match')return;
+      var g=data.grid,features=new Map();
+      tiles.forEach(function(tile){tile.forEach(function(f){
+        if(features.has(f.properties.id))return;
+        var cells=f.properties.samples.map(function(p){
+          var x=Math.round((p[0]-g.west)/g.step),y=Math.round((p[1]-g.south)/g.step);
+          return x>=0&&y>=0&&x<g.cols&&y<g.rows?y*g.cols+x:-1;
+        }).filter(function(i){return i>=0;});
+        features.set(f.properties.id,Object.assign({},f,{properties:Object.assign({},f.properties,{cells:cells})}));
+      });});
+      europeanAreas={grid:g,features:Array.from(features.values())};
+      municipalityFailed=false;riskData=null;render();
+    }).catch(function(){if(token===europeanView){municipalityFailed=true;status('Общинските граници са недостъпни.',true);}});
+  }
   function loadRiskEvidence(){
-    if(!active||!data||!municipalities||!map.getStyle())return;
+    if(!active||!data||!map.getStyle())return;
+    updateEuropeanAreas();
+    var areas=localAreas();if(!areas)return;
     var h=data.times.indexOf(time/1000),bounds=map.getBounds(),now=Date.now();
-    var needed=riskCandidates(data,h,municipalities).filter(function(f){var b=f.properties.bbox,id=f.properties.id;return b[2]>=bounds.getWest()&&b[0]<=bounds.getEast()&&b[3]>=bounds.getSouth()&&b[1]<=bounds.getNorth()&&(!evidence[id]||now-evidence[id].generated>3600000)&&!evidencePending.has(id)&&(!evidenceRetry[id]||now-evidenceRetry[id]>60000);}).map(function(f){return f.properties.id;});
+    var candidates=riskCandidates(data,h,areas).filter(function(f){
+      var b=f.properties.bbox;
+      return b[2]>=bounds.getWest()&&b[0]<=bounds.getEast()&&b[3]>=bounds.getSouth()&&b[1]<=bounds.getNorth();
+    });
+    if(data.model==='best_match'){
+      var center=map.getCenter();
+      function distance(f){var p=f.properties.samples[0];return Math.hypot((p[0]-center.lng)*Math.cos(center.lat*Math.PI/180),p[1]-center.lat);}
+      candidates.sort(function(a,b){return distance(a)-distance(b);});
+      candidates=candidates.slice(0,16);
+    }
+    var needed=candidates.map(function(f){return f.properties.id;}).filter(function(id){
+      return (!evidence[id]||now-evidence[id].generated>3600000)&&!evidencePending.has(id)&&(!evidenceRetry[id]||now-evidenceRetry[id]>60000);
+    });
     while(needed.length&&evidenceBusy<2){
       (function(ids){
         evidenceBusy++;ids.forEach(function(id){evidencePending.add(id);});
@@ -248,14 +306,14 @@
   var riskMarkers=[],riskData,riskTime,riskFeatures,riskRenderedSource,riskRenderedFeatures,riskRenderedView;
   function drawRisks(h){
     if(!map.getStyle())return;
-    if(active&&h>=0&&(riskData!==data||riskTime!==time)){riskFeatures=riskZones(data,h,municipalities,evidence);riskData=data;riskTime=time;}
+    if(active&&h>=0&&(riskData!==data||riskTime!==time)){riskFeatures=riskZones(data,h,localAreas(),evidence);riskData=data;riskTime=time;}
     var fc=active&&h>=0?riskFeatures:{type:'FeatureCollection',features:[]};
     var center=map.getCenter(),box=map.getContainer().getBoundingClientRect(),view=[center.lng,center.lat,map.getZoom(),map.getPitch(),map.getBearing(),box.width,box.height].join(',');
     if(active&&h>=0&&riskRenderedFeatures===fc&&riskRenderedView===view&&riskRenderedSource===map.getSource('weather-risks'))return;
     riskMarkers.forEach(function(m){m.remove();});riskMarkers=[];
     var before=map.getStyle().layers.find(function(l){return l['source-layer']==='building'||l.type==='fill-extrusion'||(l.type==='line'&&l['source-layer']==='transportation');});
     if(!map.getSource('weather-risks')&&active&&h>=0){
-      map.addSource('weather-risks',{type:'geojson',data:fc,attribution:'Municipal boundaries: <a href="https://www.geoboundaries.org/">geoBoundaries</a> / Wikimedia (2019)'});
+      map.addSource('weather-risks',{type:'geojson',data:fc,attribution:'Municipal boundaries: <a href="https://www.geoboundaries.org/">geoBoundaries</a> · <a href="risk-areas/sources.json">национални източници</a>'});
       map.addLayer({id:'weather-risk-fill',type:'fill',source:'weather-risks',paint:{'fill-color':['match',['get','kind'],'ice','#9edafa','#fff1a3'],'fill-opacity':0,'fill-outline-color':'rgba(0,0,0,0)'}},before?before.id:'route');
       ['fog','ice'].forEach(function(kind){map.addLayer({id:'weather-risk-'+kind,type:'line',source:'weather-risks',filter:['==','kind',kind],paint:{'line-color':kind==='ice'?'#168ed0':'#e5b000','line-width':1.75,'line-opacity':.9,'line-blur':.25}},before?before.id:'route');});
     }else if(map.getSource('weather-risks')&&riskRenderedFeatures!==fc)map.getSource('weather-risks').setData(fc);
@@ -302,6 +360,7 @@
     if(active && !api.streetView){placesDirty=true;map.triggerRepaint();}else zoneMarkers();
     if(!active||h<0){if(active&&data)status('Няма данни за този час.',true);return;}
     loadRiskEvidence();
+    if(active&&data&&data.model==='best_match'){status('Open-Meteo · регионална прогноза. При увеличение се проверяват до 16 близки общини с моделни признаци на мъгла или поледица.',false);return;}
     if(active&&data)status(h>=0?'Open-Meteo · ICON-EU за общия слой (~25 км). Рисковете се проверяват отделно в 3 вътрешни точки с ICON-EU и GFS. Общинският контур не е точната граница на явлението. Липсата на зона не изключва локална мъгла или поледица.':'Няма данни за зоните за този час.',h<0);
   }
   function status(message,failed){document.getElementById('weatherZoneStatus').textContent=message+(municipalityFailed?' Общинските граници са недостъпни; рисковите зони не се показват.':'')+(evidenceBusy?' Проверка на местните рискове…':'')+(evidenceFailed?' Част от местните проверки са недостъпни; липсата на зона не означава безопасни условия.':'');api.failed=failed||municipalityFailed||evidenceFailed;if(api.onstatus)api.onstatus();}
@@ -329,7 +388,7 @@
   }
   api.mount=function(m){map=m;
     function syncBearing(){document.body.style.setProperty('--weather-bearing',map.getBearing()+'deg');}
-    syncBearing();map.on('rotate',syncBearing);map.on('movestart',function(){moveZoomed=false;});map.on('zoom',function(){moveZoomed=true;syncForecastZoom();});map.on('idle',function(){if(placesDirty){zoneMarkers();return;}settlePlaceLabels();});map.on('moveend',function(){if(!moveZoomed&&!api.streetView)regionalPeak=null;drawRisks(data?data.times.indexOf(time/1000):-1);placesDirty=true;loadRiskEvidence();});map.on('resize',function(){drawRisks(data?data.times.indexOf(time/1000):-1);placesDirty=true;loadRiskEvidence();});map.on('style.load',function(){if(active)render();});
+    syncBearing();map.on('rotate',syncBearing);map.on('movestart',function(){moveZoomed=false;});map.on('zoom',function(){moveZoomed=true;syncForecastZoom();});map.on('idle',function(){if(placesDirty){zoneMarkers();return;}settlePlaceLabels();});map.on('moveend',function(){if(!moveZoomed&&!api.streetView)regionalPeak=null;drawRisks(data?data.times.indexOf(time/1000):-1);placesDirty=true;if(active&&forecastKey()!==gridKey)api.show(true,time,mode);loadRiskEvidence();});map.on('resize',function(){drawRisks(data?data.times.indexOf(time/1000):-1);placesDirty=true;loadRiskEvidence();});map.on('style.load',function(){if(active)render();});
     map.on('click',function(e){
       if(!active||!map.getLayer('weather-risk-fill')||e.originalEvent&&e.originalEvent.target.closest('.weather-risk-label,.weather-place-label,.weather-warning-label'))return;
       var priority=['weather-warning-fill','pts-hit','secs','secs-up','cams'].filter(function(id){return !!map.getLayer(id);});if(priority.length&&map.queryRenderedFeatures(e.point,{layers:priority}).length)return;
@@ -337,18 +396,29 @@
     });
     map.on('sourcedata',function(e){if(active&&e.sourceId==='openmaptiles'&&e.sourceDataType==='content')placesDirty=true;});};
   api.preview=function(t){zoneMarkers(t);};
+  function forecastKey(){
+    var c=map.getCenter(),lon=((c.lng+180)%360+360)%360-180;
+    if(lon>=22&&lon<=28.9&&c.lat>=41.1&&c.lat<=44.4&&root.SSWeather.countryAt(lon,c.lat)==='bulgaria')return 'v=5';
+    if(lon< -36||lon>=78||c.lat<30||c.lat>=87)return '';
+    return 'tile='+6*Math.floor(lon/6)+','+3*Math.floor(c.lat/3);
+  }
   api.show=function(enabled,t,nextMode){
     active=enabled;time=t;if(nextMode)mode=nextMode;syncForecastZoom();
-    if(data&&Date.now()-data.generated>7200000)data=null;
-    if(active&&!municipalities&&!municipalitiesPending)municipalitiesPending=fetch('weather-municipalities.geojson',{signal:AbortSignal.timeout(15000)}).then(function(r){if(!r.ok)throw new Error('Municipalities unavailable');return r.json();}).then(function(d){
+    var key=forecastKey();
+    if(gridKey!==key){gridKey=key;data=null;pending=null;europeanView=null;europeanAreas=null;}
+    if(active&&!key){render();status('Извън покритието на европейската прогноза.',true);return;}
+    if(data&&Date.now()-data.generated>7200000){data=null;europeanView=null;}
+    if(active&&key==='v=5'&&!municipalities&&!municipalitiesPending)municipalitiesPending=fetch('weather-municipalities.geojson',{signal:AbortSignal.timeout(15000)}).then(function(r){if(!r.ok)throw new Error('Municipalities unavailable');return r.json();}).then(function(d){
       if(d.type!=='FeatureCollection'||!d.grid||!Array.isArray(d.features)||d.features.length!==265||d.features.some(function(f){return !f.properties||!Array.isArray(f.properties.cells)||!f.properties.cells.length||f.properties.cells.some(function(i){return !Number.isInteger(i)||i<0||i>=288;})||!f.geometry||!['Polygon','MultiPolygon'].includes(f.geometry.type);}))throw new Error('Invalid municipalities');
       municipalities=d;municipalityFailed=false;riskData=null;render();
     }).catch(function(){municipalityFailed=true;render();status('Прогнозата е налична само без общински рискови зони.',false);}).finally(function(){municipalitiesPending=null;});
     render();if(!active||data||pending)return;
     status('Зареждане на метеорологичните зони…',false);
-    pending=fetch('/.netlify/functions/weather-zones?v=5',{signal:AbortSignal.timeout(25000)}).then(function(r){if(!r.ok)throw new Error('Unavailable');return r.json();}).then(function(d){
-      if(!d.grid||d.grid.cols!==24||d.grid.rows!==12||!Array.isArray(d.cells)||d.cells.length!==288||!Array.isArray(d.times)||!Number.isFinite(d.generated)||Date.now()-d.generated>7200000||d.model!=='icon_eu'||d.windComponents!=='towards-east-north-kmh'||d.cells.some(function(c){return !Array.isArray(c)||c.length!==9||c.some(function(a){return !Array.isArray(a)||a.length!==d.times.length||a.some(function(v){return v!==null&&!Number.isFinite(v);});});}))throw new Error('Invalid grid');
+    pending=fetch('/.netlify/functions/weather-zones?'+key,{signal:AbortSignal.timeout(25000)}).then(function(r){if(!r.ok)throw new Error('Unavailable');return r.json();}).then(function(d){
+      if(gridKey!==key)return;
+      var bg=key==='v=5',origin=bg?[22,41.1]:key.slice(5).split(',').map(function(n){return Number(n)-.3;});
+      if(!d.grid||d.grid.west!==origin[0]||d.grid.south!==origin[1]||d.grid.step!==.3||d.grid.cols!==(bg?24:23)||d.grid.rows!==(bg?12:13)||!Array.isArray(d.cells)||d.cells.length!==d.grid.cols*d.grid.rows||!Array.isArray(d.times)||!Number.isFinite(d.generated)||Date.now()-d.generated>7200000||d.model!==(bg?'icon_eu':'best_match')||d.windComponents!=='towards-east-north-kmh'||d.cells.some(function(c){return !Array.isArray(c)||c.length!==9||c.some(function(a){return !Array.isArray(a)||a.length!==d.times.length||a.some(function(v){return v!==null&&!Number.isFinite(v);});});}))throw new Error('Invalid grid');
       data=d;api.failed=false;render();
-    }).catch(function(){data=null;render();status('Метеорологичните зони са недостъпни.',true);}).finally(function(){pending=null;});
+    }).catch(function(){if(gridKey!==key)return;data=null;render();status('Метеорологичните зони са недостъпни.',true);}).finally(function(){if(gridKey===key)pending=null;});
   };
 })(typeof window!=='undefined'?window:globalThis);

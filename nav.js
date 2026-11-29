@@ -75,8 +75,8 @@
       photon(q, ["place:city", "place:town", "place:village", "place:hamlet"], null, function (fs) {
         var seen = {};
         renderRows(NC.sortResults(fs.map(function (f) { var l = label(f); return { main: l.main, sub: l.sub, p: [f.geometry.coordinates[1], f.geometry.coordinates[0]], ico: "◉",
-          raw: f.properties.name, key: l.main + l.sub, rank: l.rank }; })).filter(function (r) { if (seen[r.key]) return false; seen[r.key] = 1; return true; })
-          .map(function (r) { r.pick = function () { aCity = { name: r.raw, label: r.main, p: r.p }; $("fCity").value = r.main; renderRows([{ main: "Град: " + r.main, sub: "Сега въведи улица", none: 1 }]); $("fStreet").focus(); }; return r; }));
+          raw: f.properties.name, country: f.properties.countrycode, key: l.main + l.sub, rank: l.rank }; })).filter(function (r) { if (seen[r.key]) return false; seen[r.key] = 1; return true; })
+          .map(function (r) { r.pick = function () { aCity = { name: r.raw, label: r.main, p: r.p, country: r.country }; $("fCity").value = r.main; renderRows([{ main: "Град: " + r.main, sub: "Сега въведи улица", none: 1 }]); $("fStreet").focus(); }; return r; }));
       });
     }, 300);
   }
@@ -104,7 +104,8 @@
     if (!aCity) { renderRows([{ main: "Избери град от списъка", none: 1 }]); return; }
     if (!st) { closeSearch(); preview({ p: aCity.p, name: aCity.label }); return; }
     renderRows([{ main: "Търся адреса…", none: 1 }]);
-    var u = "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&accept-language=bg&countrycodes=bg&limit=6" +
+    var u = "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&accept-language=bg&limit=6" +
+      (/^[a-z]{2}$/i.test(aCity.country || "") ? "&countrycodes=" + aCity.country.toLowerCase() : "") +
       "&street=" + encodeURIComponent((num ? num + " " : "") + st) + "&city=" + encodeURIComponent(aCity.name);
     fetch(u, { signal: AbortSignal.timeout(12000) }).then(function (r) { return r.json(); }).then(function (list) {
       var seen = {};

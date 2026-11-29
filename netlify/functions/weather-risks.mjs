@@ -1,5 +1,7 @@
 import points from './weather-risk-points.json' with {type:'json'};
+import europeanPoints from './europe-risk-points.json' with {type:'json'};
 const locations=new Map(points.map(p=>[p.id,p]));
+for (const [id,points] of Object.entries(europeanPoints)) locations.set(id,{points});
 const models=['icon_eu','gfs_global'],fields=['weather_code','visibility','relative_humidity_2m','temperature_2m','precipitation'];
 const codes=[0,1,2,3,45,48,51,53,55,56,57,61,63,65,66,67,71,73,75,77,80,81,82,85,86,95,96,99];
 const cache=new Map(),pending=new Map();
@@ -29,7 +31,8 @@ export default async function handler(request){
       result.models[model][field]=a;
      }}return result;
     });
-    const generated=Date.now();missing.forEach((id,i)=>cache.set(id,{id,generated,times,points:samples.slice(i*3,i*3+3)}));
+    const generated=Date.now();if(cache.size>512)for(const k of cache.keys()){if(!ids.includes(k))cache.delete(k);if(cache.size<=384)break;}
+    missing.forEach((id,i)=>cache.set(id,{id,generated,times,points:samples.slice(i*3,i*3+3)}));
    })());
    try{await pending.get(key);}finally{pending.delete(key);}
   }

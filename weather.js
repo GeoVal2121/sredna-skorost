@@ -11,7 +11,7 @@
     return 'https://weathermaps.weatherapi.com/' + layer + '/tiles/' + new Date(hour(t)).toISOString().slice(0,13).replace(/[-T:]/g,'') + '/{z}/{x}/{y}.png';
   }
   function xml(s) {
-    if (typeof s !== 'string' || s.length > 2000000 || /<!DOCTYPE|<!ENTITY/i.test(s)) throw new Error('Invalid XML');
+    if (typeof s !== 'string' || s.length > 5000000 || /<!DOCTYPE|<!ENTITY/i.test(s)) throw new Error('Invalid XML');
     var doc = new DOMParser().parseFromString(s, 'application/xml');
     if (doc.getElementsByTagName('parsererror').length) throw new Error('Invalid XML');
     return doc;
@@ -22,7 +22,7 @@
     var p = nodes(el,CAP,'parameter').find(function (x) { return text(x,'valueName') === name; });
     return p ? parseInt(text(p,'value'),10) : NaN;
   }
-  function feed(s, now) {
+  function feed(s, now, country) {
     var doc = xml(s), el = doc.documentElement;
     if (el.localName !== 'feed' || el.namespaceURI !== ATOM) throw new Error('Invalid feed');
     var updated = Date.parse(text(el,'updated',ATOM));
@@ -33,9 +33,9 @@
       var links=nodes(entry,ATOM,'link').filter(function (x) { return x.getAttribute('type') === 'application/cap+xml'; });
       if(!links.length)throw new Error('Missing CAP link');
       links.forEach(function (link) {
-        var m = /^https:\/\/feeds\.meteoalarm\.org\/api\/v1\/warnings\/feeds-bulgaria\/([0-9a-f-]{36})$/i.exec(link.getAttribute('href') || '');
-        if (!m) throw new Error('Unexpected warning link');
-        ids.add(m[1]);
+        var m = /^https:\/\/feeds\.meteoalarm\.org\/api\/v1\/warnings\/feeds-([a-z-]+)\/([0-9a-f-]{36})$/i.exec(link.getAttribute('href') || '');
+        if (!m || m[1] !== (country || 'bulgaria')) throw new Error('Unexpected warning link');
+        ids.add(m[2]);
       });
     });
     if (nodes(el,ATOM,'entry').length && !ids.size) throw new Error('Missing CAP links');
@@ -115,17 +115,33 @@
     return point;
   }
   var api = {warningDisplayKey:warningDisplayKey,warningZoneKey:warningZoneKey,warningKey:warningKey,areaPoint:areaPoint,hour:hour,tileURL:tileURL,feed:feed,parseAlert:parseAlert,combine:combine};
+  api.countryAt=function(lon,lat){
+    var area=(root.SS_FEED_AREAS||[]).find(function(row){
+      var b=row[1];
+      return lon>=b[0]&&lon<=b[2]&&lat>=b[1]&&lat<=b[3]&&root.SSWeatherZones.contains({type:'Polygon',coordinates:row[2]},[lon,lat]);
+    });
+    return area?area[0]:null;
+  };
   if (typeof module !== 'undefined') module.exports=api;
   root.SSWeather=api;
   if (typeof document === 'undefined') return;
 
   var $=function(id){return document.getElementById(id);}, map, enabled=false, selected=hour(Date.now()), mode="overview";
+  var warningCountry;
+  function provider(){return warningCountry==='bulgaria'?'НИМХ':'MeteoAlarm';}
+  function selectCountry(){
+    var c=map.getCenter(),country=api.countryAt(c.lng,c.lat);
+    if(country===warningCountry)return;
+    warningCountry=country;seq++;alerts=[];fetched=0;warningFailed=false;
+    updateWarnings();
+    if(!country)$('warningStatus').textContent='Няма свързан официален канал за тази част от картата.';
+  }
   var warningMarkers=[],alerts=[], fetched=0, updated=0, regions, busy=false, seq=0, tileFailed=false, warningFailed=false, warningCount=0;
   function badge() {
     var failed=(mode==='precip'&&tileFailed)||warningFailed||(root.SSWeatherZones&&SSWeatherZones.failed), b=$('weatherInfoBtn');
     b.textContent=failed?'!':warningCount?'⚠ '+warningCount:'ⓘ';
     b.style.color=failed||warningCount?'var(--warn)':'';
-    b.setAttribute('aria-label',failed?'Част от метеорологичните данни са недостъпни':warningCount?'Предупреждения на НИМХ: '+warningCount:'Подробности за времето и предупрежденията');
+    b.setAttribute('aria-label',failed?'Част от метеорологичните данни са недостъпни':warningCount?provider()+': '+warningCount:'Подробности за времето и предупрежденията');
   }
   function label(t) { return new Date(t).toLocaleString('bg-BG',{timeZone:'Europe/Sofia',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }
   async function get(url, json) {
@@ -192,13 +208,13 @@
       var k=warningKey(p);if(seen.has(k))return;seen.add(k);
       var li=document.createElement('li'),details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=p.title+' · '+p.area+' · '+({2:'жълт',3:'оранжев',4:'червен'}[p.level])+' код';details.append(summary);
       [label(p.start)+' – '+label(p.end),p.description,p.instruction].filter(Boolean).forEach(function(s){var line=document.createElement('p');line.textContent=s;details.append(line);});
-      var source=document.createElement('a');source.href='https://weather.bg/obshtini/';source.target='_blank';source.rel='noopener';source.textContent='Официален източник: НИМХ';details.append(source);li.append(details);list.append(li);
+      var source=document.createElement('a');source.href=warningCountry==='bulgaria'?'https://weather.bg/obshtini/':'https://meteoalarm.org/';source.target='_blank';source.rel='noopener';source.textContent='Официален източник: '+provider();details.append(source);li.append(details);list.append(li);
     });
     $('weatherDetails').hidden=!seen.size;
     warningCount=seen.size;badge();
     if (fetched && Date.now()-fetched < 900000) {
       // Empty feed is not a guarantee for future dates outside the issued warning horizon.
-      $('warningStatus').textContent=seen.size ? 'НИМХ: '+seen.size+' предупреждения за избрания час'+(data.unmapped.length?' · някои райони са без граници':'') : 'НИМХ: няма публикувани предупреждения за този час.';
+      $('warningStatus').textContent=seen.size ? provider()+': '+seen.size+' предупреждения за избрания час'+(data.unmapped.length?' · някои райони са без граници':'') : provider()+': няма публикувани предупреждения за този час.';
       $('warningStatus').title='Каналът е обновен на '+label(updated)+'. Липсата на предупреждение не е прогноза за безопасно време.';
     }
   }
@@ -242,22 +258,23 @@
     style();
   }
   async function refreshWarnings() {
-    if (busy || !enabled || (fetched && Date.now()-fetched<300000)) return;
-    busy=true;var generation=seq;
-    $('warningStatus').textContent='Проверка на предупрежденията на НИМХ…';
+    if (!warningCountry || busy || !enabled || (fetched && Date.now()-fetched<300000)) return;
+    busy=true;var generation=seq,country=warningCountry,endpoint=ENDPOINT+'?country='+country;
+    $('warningStatus').textContent='Проверка на предупрежденията · '+provider()+'…';
     try {
-      var f=feed(await get(ENDPOINT),Date.now());
-      if (!regions && f.ids.length) regions=await get('weather-regions.geojson',true);
+      var f=feed(await get(endpoint),Date.now(),country);
+      if (country==='bulgaria' && !regions && f.ids.length) regions=await get('weather-regions.geojson',true);
+      var nationalRegions=country==='bulgaria'?regions:f.ids.length?await get('warning-areas/'+country+'.json',true):{features:[]};
       var out=[], cursor=0;
       // Bounded requests; the server/CDN shares cached CAP responses across visitors.
       await Promise.all(Array.from({length:Math.min(4,f.ids.length)},async function(){
-        while(cursor<f.ids.length){var id=f.ids[cursor++];out.push(parseAlert(await get(ENDPOINT+'?id='+id),regions));}
+        while(cursor<f.ids.length){var id=f.ids[cursor++];out.push(parseAlert(await get(endpoint+'&id='+id),nationalRegions));}
       }));
       if(generation!==seq)return;
       alerts=out;fetched=Date.now();updated=f.updated;warningFailed=false;updateWarnings();
     } catch(e) {
       if(generation!==seq)return;
-      alerts=[];fetched=0;warningFailed=true;updateWarnings();$('warningStatus').textContent='НИМХ: данните не са достъпни. Провери официалната карта.';
+      alerts=[];fetched=0;warningFailed=true;updateWarnings();$('warningStatus').textContent=provider()+': данните не са достъпни. Провери официалната карта.';
     } finally {busy=false;if(generation!==seq && enabled)refreshWarnings();}
   }
   var layerNames={overview:'Времето',temperature:'Температура',precip:'Валежи',wind:'Вятър',cloud:'Облачност'};
@@ -274,7 +291,7 @@
   function toggle() {
     enabled=!enabled;seq++;$('weatherPanel').hidden=!enabled;$('weatherToggle').setAttribute('aria-pressed',String(enabled));
     document.body.classList.toggle('weather-open',enabled);
-    if(enabled){selected=hour(Date.now());$('weatherHour').value=0;forecast();refreshWarnings();}else{style();}
+    if(enabled){selectCountry();selected=hour(Date.now());$('weatherHour').value=0;forecast();refreshWarnings();}else{style();}
   }
   api.mount=function(m){
     map=m;
@@ -282,7 +299,7 @@
     map.on('style.load',function(){labelPaint={};if(enabled)style();});
     map.on('error',function(e){if(enabled && mode==='precip' && e.sourceId==='weather-forecast'){tileFailed=true;badge();$('weatherStatus').textContent='Прогнозният слой не е достъпен за този час.';}});
     map.on('sourcedata',function(e){if(enabled && mode==='precip' && e.sourceId==='weather-forecast' && e.isSourceLoaded && !tileFailed)$('weatherStatus').textContent='Прогнозен модел · обща картина, не точност по улици';});
-    map.on('moveend',scheduleWarnings);map.on('resize',scheduleWarnings);
+    map.on('moveend',function(){scheduleWarnings();if(enabled){selectCountry();refreshWarnings();}});map.on('resize',scheduleWarnings);
     map.on('idle',function(){if(warningLayoutDirty){warningLayoutDirty=false;positionWarnings();}});
     $('weatherToggle').onclick=function(){if(!enabled)choose('overview');else menu($('weatherMenu').hidden);};$('weatherClose').onclick=function(){choose('off');};
     document.querySelectorAll('#weatherMenu [data-layer]').forEach(function(b){b.onclick=function(){choose(b.dataset.layer);};});

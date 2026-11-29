@@ -18,12 +18,25 @@
   }
 
   // overrides: { "T:Чирпан": { p:[lat,lon], src:"osm"|"manual" } }
+  function addEuropeanSections(data, rows, geometry) {
+    rows.forEach(function (row) {
+      var id = row[0], road = "eu-" + id, start = "Вход", end = "Изход";
+      data.roads[road] = row[6] + " · OSM " + id;
+      data.points[road + ":" + start] = row[1];
+      data.points[road + ":" + end] = row[2];
+      data.exact.push(road + ":" + start, road + ":" + end);
+      data.sections.push([road, start, 0, end, row[3] / 1000, row[4], "+", "-", row[3], 1000000000 + id]);
+      geometry[(1000000000 + id) + "f"] = row[5];
+    });
+  }
+
   function buildModel(data, overrides) {
     var points = {}, sections = [], k;
     var exact = {}; (data.exact || []).forEach(function (x) { exact[x] = 1; });
     for (k in data.points) points[k] = { key: k, p: data.points[k], src: (data.official || []).indexOf(k) >= 0 ? "bgtoll" : exact[k] ? "osm" : "approx" };
     applyOverrides(points, overrides);
     data.sections.forEach(function (r, i) {
+      if (r[9] != null) i = r[9];
       var road = r[0], a = road + ":" + r[1], b = road + ":" + r[3], L = sectionLength(r);
       points[a].km = r[2]; points[b].km = r[4];
       var base = { road: road, roadName: data.roads[road], L: L, limit: r[5] };
@@ -275,6 +288,7 @@
       var d = dist(p, [c[0], c[1]]); if (d > far) return;
       var diff = Math.abs(((bearing(p, [c[0], c[1]]) - self.heading + 540) % 360) - 180);
       if (diff > 40 && d > 40) return; // камерата не е пред нас
+      if (c[5]) i = 'osm-' + c[5];
       var s = self.said[i] || (self.said[i] = { t: -1e12 });
       if (fix.t - s.t > 600000) { s.t = fix.t; s.over = false; ev.push({ type: "cam", cam: c, dist: d }); }
       if (c[2] && fix.speed > c[2] + 2 && d < 350 && !s.over) { s.over = true; ev.push({ type: "camOver", cam: c, dist: d, speed: fix.speed }); }
@@ -305,6 +319,6 @@
     return Math.asin(Math.sin(rad(lat)) * Math.sin(dec) + Math.cos(rad(lat)) * Math.cos(dec) * Math.cos(H)) * 180 / Math.PI;
   }
 
-  var api = { measureSections: measureSections, sunAlt: sunAlt, CamWatch: CamWatch, bearing: bearing, decodePolyline: decodePolyline, dist: dist, buildModel: buildModel, applyOverrides: applyOverrides, project: project, Tracker: Tracker };
+  var api = { addEuropeanSections: addEuropeanSections, measureSections: measureSections, sunAlt: sunAlt, CamWatch: CamWatch, bearing: bearing, decodePolyline: decodePolyline, dist: dist, buildModel: buildModel, applyOverrides: applyOverrides, project: project, Tracker: Tracker };
   if (typeof module !== "undefined") module.exports = api; else root.SSCore = api;
 })(this);
