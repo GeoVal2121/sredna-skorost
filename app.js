@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.11.29-5";
+  var APP_VERSION = "2026.11.29-6";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -213,6 +213,22 @@
       g.textContent = "GPS: скок в позицията"; g.className = "chip bad"; return;
     }
     if (!Number.isFinite(fix.speed) || fix.speed < 0) fix.speed = null;
+    // Anchor repeated slow fixes to one GPS reading so jitter cannot accumulate as travel.
+    if (fix.speed === null || fix.speed < 0.4) {
+      var recent = lastFix && fix.t > lastFix.t && fix.t - lastFix.t <= 5000;
+      var anchor = recent && lastFix.restAnchor;
+      if (!anchor && recent && lastFix.speed === null && lastFix.acc <= 20) anchor = lastFix;
+      var within = anchor && SSCore.dist([fix.lat, fix.lon], [anchor.lat, anchor.lon]) <=
+        Math.max(2, Math.min(20, Math.max(anchor.acc, fix.acc)));
+      if (within && fix.acc >= anchor.acc) {
+        fix.lat = anchor.lat; fix.lon = anchor.lon;
+      }
+      if (within || fix.speed !== null) {
+        fix.speed = 0;
+        fix.restAnchor = within && fix.acc >= anchor.acc ? anchor :
+          {lat:fix.lat, lon:fix.lon, acc:fix.acc};
+      }
+    }
     lastFix = fix; lastRecv = Date.now();
     var evs = tracker.feed(fix);
     evs.forEach(onEvent);

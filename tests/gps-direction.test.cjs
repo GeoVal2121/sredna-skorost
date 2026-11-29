@@ -64,6 +64,15 @@ assert.equal(feeds.length,0);ingress.onFix(fix(0));assert.equal(feeds.length,1);
 ingress.tracker.last={p:base,t:Date.now()};ingress.lastFix=fix(0);
 ingress.onFix(fix(0,{t:ingress.tracker.last.t}));assert.equal(feeds.length,1);
 ingress.onFix(fix(5000,{t:ingress.tracker.last.t+1000}));assert.equal(feeds.length,1);
+// With the phone at rest, jitter must not reach the tracker or the displayed GPS position.
+ingress.tracker.last=null;ingress.lastFix=null;
+const restTime=Date.now();
+for(const [i,m,v] of [[0,0,0],[1,2,0.2],[2,-2,null]]){
+  ingress.onFix(fix(m,{speed:v,t:restTime+i*1000}));
+  assert.equal(feeds.at(-1).speed,0);assert.equal(feeds.at(-1).lon,base[1]);
+}
+ingress.onFix(fix(4,{speed:1,t:restTime+3000}));
+assert.equal(feeds.at(-1).lon,east(4)[1]);assert.equal(feeds.at(-1).speed,1);
 // Preview routes and weak fixes must not supply navigation snapping.
 const nav = read('nav.js'), nc = {route:{},active:false,Number};
 vm.createContext(nc);vm.runInContext(nav.slice(nav.indexOf('  function onFix(fix)'),nav.indexOf('  function icon(n)')),nc);
