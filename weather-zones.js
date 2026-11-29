@@ -200,11 +200,25 @@
       el.dataset.placeName=place.name;var value=document.createElement('span');value.textContent=temp;
       var symbol=icon(mode==='temperature'?'temperature':mode==='wind'?'wind':mode==='cloud'?'cloud':c.icon);
       if(mode==='overview'){symbol.src='lib/weather-icons/color/'+c.icon+'.svg';symbol.classList.add('weather-condition-icon');}
-      if(mode==='wind'){var w=windAt(data,h,place.point[0],place.point[1]);value.textContent=w?Math.round(w.speed)+' км/ч':'— км/ч';if(w&&w.speed>=.5){symbol=icon('arrow-up');symbol.style.transform='rotate('+(w.towards-map.getBearing())+'deg)';}}
+      var w=(mode==='overview'||mode==='wind')&&windAt(data,h,place.point[0],place.point[1]);
+      if(mode==='wind'){value.textContent=w?Math.round(w.speed)+' км/ч':'— км/ч';if(w&&w.speed>=.5){symbol=icon('arrow-up');symbol.style.transform='rotate('+(w.towards-map.getBearing())+'deg)';}}
       if(mode==='cloud')value.textContent=v[1]===null?'— %':Math.round(v[1])+'%';
       // Precipitation view matches the approved icon + temperature map labels.
-      el.setAttribute('aria-label',place.name+': '+(mode==='overview'?c.text+', ':'')+value.textContent+'. Подробности за прогнозата');if(!el.firstChild||!el.firstChild.isEqualNode(symbol))el.replaceChildren(symbol,value);
-      else el.lastChild.textContent=value.textContent;
+      var label=place.name+': '+(mode==='overview'?c.text+', ':'')+value.textContent;
+      if(mode==='overview'&&w){
+        var wind=document.createElement('small');
+        if(w.speed>=.5){
+          var arrow=document.createElement('span');arrow.textContent='↑';
+          arrow.style.transform='rotate(calc('+w.towards+'deg - var(--weather-bearing,0deg)))';wind.append(arrow);
+        }
+        var speed=Math.round(w.speed)+' км/ч';
+        wind.append(speed);label+=', вятър '+speed;
+        if(w.speed>=.5)label+=' към '+['север','североизток','изток','югоизток','юг','югозапад','запад','северозапад'][Math.round(w.towards/45)%8];
+        value.append(wind);
+      }
+      el.setAttribute('aria-label',label+'. Подробности за прогнозата');
+      if(!el.firstChild||!el.firstChild.isEqualNode(symbol))el.replaceChildren(symbol,value);
+      else if(!el.lastChild.isEqualNode(value))el.lastChild.replaceWith(value);
       el.onclick=function(e){e.stopPropagation();details(place,h,el);};
       if(place.regional){
         showRegional=true;
@@ -310,7 +324,9 @@
       if(api.onStreetChange)api.onStreetChange();
     }
   }
-  api.mount=function(m){map=m;map.on('movestart',function(){moveZoomed=false;});map.on('zoom',function(){moveZoomed=true;syncForecastZoom();});map.on('idle',function(){if(placesDirty){zoneMarkers();return;}settlePlaceLabels();});map.on('moveend',function(){if(!moveZoomed&&!api.streetView)regionalPeak=null;drawRisks(data?data.times.indexOf(time/1000):-1);placesDirty=true;loadRiskEvidence();});map.on('resize',function(){drawRisks(data?data.times.indexOf(time/1000):-1);placesDirty=true;loadRiskEvidence();});map.on('style.load',function(){if(active)render();});
+  api.mount=function(m){map=m;
+    function syncBearing(){document.body.style.setProperty('--weather-bearing',map.getBearing()+'deg');}
+    syncBearing();map.on('rotate',syncBearing);map.on('movestart',function(){moveZoomed=false;});map.on('zoom',function(){moveZoomed=true;syncForecastZoom();});map.on('idle',function(){if(placesDirty){zoneMarkers();return;}settlePlaceLabels();});map.on('moveend',function(){if(!moveZoomed&&!api.streetView)regionalPeak=null;drawRisks(data?data.times.indexOf(time/1000):-1);placesDirty=true;loadRiskEvidence();});map.on('resize',function(){drawRisks(data?data.times.indexOf(time/1000):-1);placesDirty=true;loadRiskEvidence();});map.on('style.load',function(){if(active)render();});
     map.on('click',function(e){
       if(!active||!map.getLayer('weather-risk-fill')||e.originalEvent&&e.originalEvent.target.closest('.weather-risk-label,.weather-place-label,.weather-warning-label'))return;
       var priority=['weather-warning-fill','pts-hit','secs','secs-up','cams'].filter(function(id){return !!map.getLayer(id);});if(priority.length&&map.queryRenderedFeatures(e.point,{layers:priority}).length)return;

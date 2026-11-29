@@ -262,7 +262,7 @@
     } finally {busy=false;if(generation!==seq && enabled)refreshWarnings();}
   }
   var layerNames={overview:'Времето',temperature:'Температура',precip:'Валежи',wind:'Вятър',cloud:'Облачност'};
-  var layerUnits={overview:'Състояние и температура · °C',temperature:'Студено → Топло · °C',precip:'Слаб → Силен валеж · мм/ч',wind:'Слаб → Силен · км/ч',cloud:'Ясно → Облачно · %'};
+  var layerUnits={overview:'Състояние, температура и вятър · °C, км/ч',temperature:'Студено → Топло · °C',precip:'Слаб → Силен валеж · мм/ч',wind:'Слаб → Силен · км/ч',cloud:'Ясно → Облачно · %'};
   function menu(open){
     var el=$('weatherMenu');el.hidden=!open;$('weatherToggle').setAttribute('aria-expanded',String(open));
     if(open){var r=$('weatherToggle').getBoundingClientRect();el.style.left=Math.max(8,r.left-el.offsetWidth-10)+'px';el.style.top=Math.max(8,Math.min(innerHeight-el.offsetHeight-8,r.top-el.offsetHeight+ r.height))+'px';el.querySelector('[data-layer="'+mode+'"]').focus();}
