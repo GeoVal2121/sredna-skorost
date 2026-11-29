@@ -36,3 +36,20 @@ test('road tiles preserve mph and variable limits and reject off-grid requests',
     assert.equal(rows.length,1);assert.equal(rows[0].f,48.28);
   } finally {global.fetch=orig;}
 });
+
+test('country overview preserves camera positions in Monaco and Liechtenstein',()=>{
+  const dir=path.join(__dirname,'..','eu-cameras');
+  const overview=JSON.parse(fs.readFileSync(path.join(dir,'overview.geojson'))).features;
+  for(const [west,south,east,north] of [[7.41,43.72,7.45,43.76],[9.47,47.04,9.64,47.28]]){
+    const visible=overview.filter(f=>{
+      const [lon,lat]=f.geometry.coordinates;
+      return f.properties.border && lon>=west && lon<=east && lat>=south && lat<=north;
+    });
+    assert(visible.length);
+    for(const f of visible){
+      const [lon,lat]=f.geometry.coordinates;
+      const tile=Math.floor(lat/4)+'_'+Math.floor(lon/4)+'.json';
+      assert(JSON.parse(fs.readFileSync(path.join(dir,tile))).some(c=>c[0]===lat&&c[1]===lon));
+    }
+  }
+});

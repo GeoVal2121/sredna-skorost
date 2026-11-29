@@ -125,11 +125,11 @@
     var source = map.getSource("eu-average");
     if (!source) return;
     var visible = App.cfg.cams !== false;
-    ["eu-average-road", "eu-average-camera"].forEach(function (id) {
+    ["eu-average-road", "eu-average-camera", "eu-camera-overview", "eu-camera-border"].forEach(function (id) {
       if (map.getLayoutProperty(id, "visibility") !== (visible ? "visible" : "none"))
         map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
     });
-    if (visible && map.getZoom() >= 8 && europeSource !== source) {
+    if (visible && map.getZoom() >= 5 && europeSource !== source) {
       europeSource = source;
       source.setData("average-europe.geojson");
     }
@@ -204,10 +204,15 @@
       if (!map.hasImage("cam")) map.addImage("cam", camIcon(), { pixelRatio: 2 });
       map.addSource("eu-average", { type: "geojson", data: {type:"FeatureCollection",features:[]},
         attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>' });
-      addBelow({id:"eu-average-road",type:"line",source:"eu-average",minzoom:8,filter:["all",["==",["geometry-type"],"LineString"],["!",["in",["get","osm"],["literal",(window.SS_EU_TRACKS||[]).map(function(row){return "relation/"+row[0];})]]]],
+      addBelow({id:"eu-average-road",type:"line",source:"eu-average",minzoom:5,filter:["all",["==",["geometry-type"],"LineString"],["!",["in",["get","osm"],["literal",(window.SS_EU_TRACKS||[]).map(function(row){return "relation/"+row[0];})]]]],
         paint:{"line-color":"#e98217","line-width":4,"line-opacity":0.85}});
-      map.addLayer({id:"eu-average-camera",type:"symbol",source:"eu-average",minzoom:8,filter:["==","$type","Point"],
+      map.addLayer({id:"eu-average-camera",type:"symbol",source:"eu-average",minzoom:5,filter:["==","$type","Point"],
         layout:{"icon-image":"cam","icon-size":0.85,"icon-allow-overlap":true}});
+      map.addSource("eu-camera-overview",{type:"geojson",data:"eu-cameras/overview.geojson"});
+      map.addLayer({id:"eu-camera-overview",type:"symbol",source:"eu-camera-overview",minzoom:5,maxzoom:8,filter:["!=",["get","border"],true],
+        layout:{"icon-image":"cam","icon-size":0.58,"icon-padding":2}});
+      map.addLayer({id:"eu-camera-border",type:"symbol",source:"eu-camera-overview",minzoom:5,maxzoom:8,
+        filter:["==",["get","border"],true],layout:{"icon-image":"cam","icon-size":0.58,"icon-allow-overlap":true}});
       updateEuropeCameras();
       map.addSource("cams", { type: "geojson", data: camsGeo() });
       map.addLayer({ id: "cams", type: "symbol", source: "cams", minzoom: 8,
@@ -266,6 +271,10 @@
     map.on("moveend",refreshCameraView);
     window.addEventListener('eu-cameras-loaded',refreshCameraView);
     map.on("zoomend", updateEuropeCameras);
+    map.on("click",["eu-camera-overview","eu-camera-border"],function(e){
+      setFollow(false);
+      map.easeTo({center:e.features[0].geometry.coordinates,zoom:9,duration:450});
+    });
     map.on("click", ["eu-average-camera","eu-average-road"], function(e) {
       var p = e.features[0].properties;
       var title = p.role === "device" ? "Камера за средна скорост" : p.role === "from" ? "Начало на отсечка" :
