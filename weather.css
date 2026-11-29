@@ -90,7 +90,9 @@ html.dark .weather-wind-arrow img{filter:invert(85%) sepia(40%) saturate(500%) h
 #streetWeather{align-self:flex-start;color:var(--tx);text-shadow:0 0 3px var(--panel),0 0 5px var(--panel)}
 body:not(.weather-open) #streetWeather,#streetWeather:not(:has(button,.street-warning)){display:none}
 #streetForecast button{position:relative;isolation:isolate;font-size:24px;font-weight:650;gap:7px;--forecast-halo:255,255,255}
-#streetForecast button::before{content:"";position:absolute;inset:-7px -13px;z-index:-1;pointer-events:none;background:radial-gradient(ellipse closest-side,rgba(var(--forecast-halo),.96) 32%,rgba(var(--forecast-halo),.82) 57%,rgba(var(--forecast-halo),0) 100%)}
+#streetForecast button:has(small)::before{grid-area:1 / 1 / 2 / -1}
+#streetForecast button small{position:relative;isolation:isolate;justify-self:start}
+#streetForecast button::before,#streetForecast button small::before{content:"";position:absolute;inset:-7px -13px;z-index:-1;pointer-events:none;background:radial-gradient(ellipse closest-side,rgba(var(--forecast-halo),.96) 32%,rgba(var(--forecast-halo),.82) 57%,rgba(var(--forecast-halo),0) 100%)}
 html.dark #streetForecast button{--forecast-halo:14,25,42;color:#fff}
 html.dark img[src$="/sun.svg"]{content:url("lib/weather-icons/color/moon.svg");filter:none!important}
 html.dark img[src$="/partly-cloudy.svg"]{content:url("lib/weather-icons/color/partly-cloudy-night.svg?v=2");filter:none!important}
