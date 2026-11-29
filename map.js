@@ -431,7 +431,10 @@
     updateSettlement(area ? area.settlement : null, raw);
     updateHeading(fix);
     var hh = hasHeading ? heading : null, path = null;
-    if (snap && accurate && hasHeading) {
+    // A walking or stationary fix can legitimately be beside the road.
+    var canSnap = accurate && hasHeading && Number.isFinite(fix.speed) && fix.speed >= 2;
+    var snapLimit = Math.min(20, Math.max(5, fix.acc));
+    if (snap && canSnap && SSCore.dist(raw, snap) <= snapLimit) {
       trimRoute(snap);
       path = forwardPath(null, hh, true);
       // A planned route is not evidence that the vehicle follows it (or its direction).
@@ -439,7 +442,8 @@
         snap = null; path = null;
       }
     } else snap = null;
-    var sn = !snap && accurate && hasHeading ? roadSnap(raw, hh) : null;
+    var sn = !snap && canSnap ? roadSnap(raw, hh) : null;
+    if (sn && SSCore.dist(raw, sn.pt) > snapLimit) sn = null;
     var p = snap || (sn ? sn.pt : raw);
     if (!path) path = forwardPath(sn, hh, false);
     var stopped = Number.isFinite(fix.speed) && fix.speed < 0.7;
@@ -448,7 +452,7 @@
     var now = performance.now(), cur = anim.to ? animPos(now) : { p: p, h: heading };
     if (anim.to && SSCore.dist(cur.p, p) > 2000) cur = { p: p, h: heading }; // голям скок (демо, нов маршрут) — без анимация
     anim.from = cur.p; anim.h0 = cur.h; anim.to = p; anim.h1 = heading; anim.t0 = now;
-    anim.v = accurate && hasHeading && !stopped ? (App.tracker().speed || 0) / 3.6 : 0; anim.vh = heading; anim.lastFix = now;
+    anim.v = accurate && hasHeading && Number.isFinite(fix.speed) && !stopped ? fix.speed : 0; anim.vh = heading; anim.lastFix = now;
     anim.age = fix.t ? Math.max(0, Math.min(1.5, (Date.now() - fix.t) / 1000)) : 0;
     anim.path = path; anim.uncertain = !accurate;
     if (!raf) raf = requestAnimationFrame(frame);

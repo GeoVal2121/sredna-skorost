@@ -29,6 +29,14 @@ function road(line){return {sourceLayer:'transportation',properties:{class:'prim
 features=[road([east(-100),east(100)])];q.reset();
 q.onFix({...fix(0,{heading:95,speed:10}),lat:42+5/111320},null);
 near(q.state().heading,90);assert(core.dist(q.state().anim.to,base)<0.1,'arrow snaps to road, not only trail');
+const sidewalk={...fix(0,{heading:90,speed:1}),lat:42+12/111320};
+q.onFix(sidewalk,base);
+assert(core.dist(q.state().anim.to,[sidewalk.lat,sidewalk.lon])<0.1,'walking stays on GPS beside the road');
+assert.equal(q.state().anim.v,1,'walking prediction uses measured speed');
+q.onFix({...sidewalk,speed:10},base);
+assert(core.dist(q.state().anim.to,[sidewalk.lat,sidewalk.lon])<0.1,'accurate fix cannot jump to a parallel road or route');
+q.onFix({...sidewalk,speed:null},null);
+assert.equal(q.state().anim.v,0,'unknown GPS speed cannot project an old driving speed');
 q.reset();q.onFix(fix(0,{heading:270,speed:10}),null);near(q.state().heading,270);
 assert(q.state().anim.path[1][1]<23,'reverse travel follows reverse geometry');
 assert.equal(q.roadSnap(base,0),null,'perpendicular road rejected');
