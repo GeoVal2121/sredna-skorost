@@ -20,7 +20,9 @@ def main(raw, boundaries, dest):
     directory=Path(dest);directory.mkdir(exist_ok=True)
     # One actual camera per quarter-degree cell for the country overview.
     overview={}
-    for rows in tiles.values():
+    domestic_file=Path(__file__).resolve().parents[1]/"cameras.js"
+    domestic=json.loads(domestic_file.read_text(encoding="utf8").split("var SS_CAMS = ",1)[1].split("];",1)[0]+"]")
+    for rows in [*tiles.values(), domestic]:
         for lat,lon,*_ in rows:
             overview.setdefault((math.floor(lat*4),math.floor(lon*4)),[lon,lat])
     # Border cells can otherwise represent only the neighbouring country.

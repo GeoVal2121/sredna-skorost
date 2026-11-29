@@ -53,3 +53,12 @@ test('country overview preserves camera positions in Monaco and Liechtenstein',(
     }
   }
 });
+
+test('Bulgarian fixed cameras use the same overview grid as the European tiles',()=>{
+  const rows=require('../cameras.js');
+  const cells=new Set(JSON.parse(fs.readFileSync(path.join(__dirname,'../eu-cameras/overview.geojson'))).features.map(f=>{
+    const [lon,lat]=f.geometry.coordinates;
+    return Math.floor(lat*4)+','+Math.floor(lon*4);
+  }));
+  for(const [lat,lon] of rows) assert(cells.has(Math.floor(lat*4)+','+Math.floor(lon*4)));
+});
