@@ -212,7 +212,7 @@
           arrow.style.transform='rotate(calc('+w.towards+'deg - var(--weather-bearing,0deg)))';wind.append(arrow);
         }
         var speed=Math.round(w.speed)+' км/ч';
-        wind.append(speed);label+=', вятър '+speed;
+        wind.prepend(speed);label+=', вятър '+speed;
         if(w.speed>=.5)label+=' към '+['север','североизток','изток','югоизток','юг','югозапад','запад','северозапад'][Math.round(w.towards/45)%8];
         value.append(wind);
       }

@@ -178,10 +178,9 @@
       var reused=previous.get(key);
       if(reused){previous.delete(key);reused.warningAreas=new Set([p.area]);reused.warningGeometry={type:'MultiPolygon',coordinates:polygons.slice()};labeled.set(key,reused);warningMarkers.push(reused);return;}
       var el=document.createElement('div');el.className='weather-warning-label';el.style.setProperty('--warning-color',p.color);
-      var icon=document.createElement('span');icon.className='weather-warning-icon';icon.textContent='⚠';
-      var text=document.createElement('span'),title=document.createElement('strong'),until=document.createElement('small');
-      title.textContent=p.title+' · НИМХ';until.textContent=({2:'Жълт',3:'Оранжев',4:'Червен'}[p.level])+' код - до '+label(p.end).replace(/(\d{2}\.\d{2}),/,'$1.,');text.append(title,until);el.append(icon,text);
-      el.title=p.title+' · '+p.area;el.setAttribute('aria-label',p.title+' · '+p.area+' · '+until.textContent);
+      var icon=document.createElement('span');icon.className='weather-warning-icon';icon.textContent='!';
+      icon.setAttribute('aria-hidden','true');
+      var title=document.createElement('strong');title.textContent=p.title;el.append(icon,title);
       var marker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(areaPoint(f.geometry)).addTo(map);marker.warningKey=key;marker.warningAreas=new Set([p.area]);marker.warningGeometry={type:'MultiPolygon',coordinates:polygons.slice()};labeled.set(key,marker);warningMarkers.push(marker);
     });}
 
