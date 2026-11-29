@@ -118,6 +118,20 @@
       return { type: "Feature", geometry: { type: "Point", coordinates: [c[1], c[0]] }, properties: { lim: c[2] ? String(c[2]) : "", town: c[3], loc: c[4] } };
     }) : [] };
   }
+  var europeSource;
+  function updateEuropeCameras() {
+    var source = map.getSource("eu-average");
+    if (!source) return;
+    var visible = App.cfg.cams !== false;
+    ["eu-average-road", "eu-average-camera"].forEach(function (id) {
+      if (map.getLayoutProperty(id, "visibility") !== (visible ? "visible" : "none"))
+        map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
+    });
+    if (visible && map.getZoom() >= 8 && europeSource !== source) {
+      europeSource = source;
+      source.setData("average-europe.geojson");
+    }
+  }
   function camIcon() { // тъмен квадрат с бяла камера, 2x
     var cv = document.createElement("canvas"); cv.width = cv.height = 52; var g = cv.getContext("2d");
     g.fillStyle = "#fff"; g.beginPath(); g.roundRect(2, 2, 48, 48, 12); g.fill();
@@ -186,6 +200,13 @@
             17, ["case", ["==", ["get", "act"], 1], 6, 5]], "line-opacity": isDark ? 0.95 : 0.9 } });
       // стационарни камери: икона + ограничение
       if (!map.hasImage("cam")) map.addImage("cam", camIcon(), { pixelRatio: 2 });
+      map.addSource("eu-average", { type: "geojson", data: {type:"FeatureCollection",features:[]},
+        attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>' });
+      addBelow({id:"eu-average-road",type:"line",source:"eu-average",minzoom:8,filter:["==","$type","LineString"],
+        paint:{"line-color":"#e98217","line-width":4,"line-opacity":0.85}});
+      map.addLayer({id:"eu-average-camera",type:"symbol",source:"eu-average",minzoom:8,filter:["==","$type","Point"],
+        layout:{"icon-image":"cam","icon-size":0.85,"icon-allow-overlap":true}});
+      updateEuropeCameras();
       map.addSource("cams", { type: "geojson", data: camsGeo() });
       map.addLayer({ id: "cams", type: "symbol", source: "cams", minzoom: 8,
         layout: { "icon-image": "cam", "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 14, 1], "icon-allow-overlap": true,
@@ -236,6 +257,13 @@
     });
     // ръчно местене на картата спира следването
     // местене с пръст спира следването за 8 сек.; мащабиране/въртене не го спират
+    map.on("zoomend", updateEuropeCameras);
+    map.on("click", ["eu-average-camera","eu-average-road"], function(e) {
+      var p = e.features[0].properties;
+      var title = p.role === "device" ? "Камера за средна скорост" : p.role === "from" ? "Начало на отсечка" :
+        p.role === "to" ? "Край на отсечка" : "Отсечка за средна скорост";
+      showInfo(e, title, p.country === "Unassigned" ? "" : p.country, "По данни от OpenStreetMap");
+    });
     map.on("dragstart", function () { setFollow(false); });
     map.on("zoomstart", function (e) { if (e.originalEvent) userZoomUntil = Date.now() + 20000; });
     var cv = map.getCanvasContainer();
@@ -475,6 +503,7 @@
     if (!ready) return;
     map.getSource("pts").setData(pointsGeo());
     if (map.getSource("cams")) map.getSource("cams").setData(camsGeo());
+    updateEuropeCameras();
     map.getSource("secs").setData(sectionsGeo(lastActiveId));
     updateMeasurement();
   }
