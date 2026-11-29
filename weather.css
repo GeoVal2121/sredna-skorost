@@ -35,7 +35,8 @@ body.weather-open .maplibregl-ctrl-top-right{top:auto!important;bottom:calc(var(
 .weather-place-label:has(small){display:grid;grid-template-columns:auto auto;justify-content:start;row-gap:0}
 .weather-place-label:has(small)>span{display:contents}
 .weather-place-label small{grid-column:1/-1;display:flex;align-items:center;gap:4px;font-size:.85em;font-weight:500}
-.weather-place-label small span{display:inline-block;font-size:.92em;font-weight:500;line-height:1}
+.weather-place-label small svg{display:block;flex:none;width:clamp(15px,1em,20px);height:clamp(15px,1em,20px);fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 1px white)}
+html.dark .weather-place-label small svg{filter:drop-shadow(0 0 1px #102032)}
 .weather-place-label:focus-visible,.weather-place-label[aria-expanded=true]{outline:2px solid #168cff;outline-offset:1px}
 html .weather-place-popup .maplibregl-popup-content,html.dark .weather-place-popup .maplibregl-popup-content{background:rgba(196,233,255,.45);color:#092b50;border:1px solid #d9f3ff99;border-radius:16px;padding:12px 27px 12px 13px;box-shadow:0 2px 6px #001b3826}
 .weather-place-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip{border-bottom-color:rgba(196,233,255,.45)}

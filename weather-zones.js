@@ -208,7 +208,10 @@
       if(mode==='overview'&&w){
         var wind=document.createElement('small');
         if(w.speed>=.5){
-          var arrow=document.createElement('span');arrow.textContent='↑';
+          var arrow=document.createElementNS('http://www.w3.org/2000/svg','svg');
+          arrow.setAttribute('viewBox','0 0 16 16');arrow.setAttribute('aria-hidden','true');
+          var path=document.createElementNS(arrow.namespaceURI,'path');
+          path.setAttribute('d','M8 14V2.5 M3.5 7L8 2.5 12.5 7');arrow.append(path);
           arrow.style.transform='rotate(calc('+w.towards+'deg - var(--weather-bearing,0deg)))';wind.append(arrow);
         }
         var speed=Math.round(w.speed)+' км/ч';
