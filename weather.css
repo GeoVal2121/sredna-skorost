@@ -87,13 +87,16 @@ html.dark .weather-wind-arrow img{filter:invert(85%) sepia(40%) saturate(500%) h
 @keyframes weather-wind-flow{0%{transform:translateY(7px);opacity:0}25%,75%{opacity:1}100%{transform:translateY(-7px);opacity:0}}
 @media(prefers-reduced-motion:reduce){.weather-wind-arrow img{animation:none}}
 
-#streetWeather{align-self:flex-start;color:var(--tx);text-shadow:0 0 3px var(--panel),0 0 5px var(--panel)}
+#streetWeather{position:relative;isolation:isolate;align-self:flex-start;width:fit-content;max-width:100%;color:var(--tx);--forecast-backdrop:rgba(255,255,255,.92)}
+.top:has(#streetWeather button,#streetWeather .street-warning){padding-bottom:22px}
+#streetWeather::before{content:"";position:absolute;inset:-5px -15px -9px;z-index:-1;pointer-events:none;border-radius:20px;background:var(--forecast-backdrop);filter:blur(9px)}
 body:not(.weather-open) #streetWeather,#streetWeather:not(:has(button,.street-warning)){display:none}
-#streetForecast button{position:relative;isolation:isolate;font-size:24px;font-weight:650;gap:7px;--forecast-halo:255,255,255}
-#streetForecast button:has(small)::before{grid-area:1 / 1 / 2 / -1}
-#streetForecast button small{position:relative;isolation:isolate;justify-self:start}
-#streetForecast button::before,#streetForecast button small::before{content:"";position:absolute;inset:-7px -13px;z-index:-1;pointer-events:none;background:radial-gradient(ellipse closest-side,rgba(var(--forecast-halo),.96) 32%,rgba(var(--forecast-halo),.82) 57%,rgba(var(--forecast-halo),0) 100%)}
-html.dark #streetForecast button{--forecast-halo:14,25,42;color:#fff}
+#streetForecast button{font-size:24px;font-weight:650;gap:7px}
+#streetForecast button small{justify-self:start}
+html.dark #streetWeather{--forecast-backdrop:rgba(14,25,42,.92)}
+html.dark #streetForecast button{color:#fff}
+#streetWarnings strong{-webkit-text-stroke:0;color:color-mix(in srgb,var(--warning-color) 57%,#352400)}
+html.dark #streetWarnings strong{color:var(--warning-color)}
 html.dark img[src$="/sun.svg"]{content:url("lib/weather-icons/color/moon.svg");filter:none!important}
 html.dark img[src$="/partly-cloudy.svg"]{content:url("lib/weather-icons/color/partly-cloudy-night.svg?v=2");filter:none!important}
 .night-weather,html.dark #weatherToggle svg,html.dark #themeToggle span{display:none}
