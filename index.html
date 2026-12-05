@@ -13,7 +13,7 @@
 <link rel="icon" href="icon-gantry-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-gantry-180.png">
 <link rel="stylesheet" href="lib/maplibre-gl.css?v=ab1e70d59ec4">
-<link rel="stylesheet" href="weather.css?v=2026.12.05-1">
+<link rel="stylesheet" href="weather.css?v=2026.12.05-2">
 <style>
 :root{--bg:#eef1f4;--panel:#fffffff2;--line:#d8dee6;--tx:#1f2933;--mut:#5f6b7a;--ok:#188038;--warn:#e37400;--bad:#d93025;--acc:#1a73e8;
   --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
@@ -301,7 +301,7 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
   <p class="weather-reading-help">Жълт, оранжев или червен контур с име на опасността показва степента на официалното предупреждение. Видът опасност е изписан в надписа. „Възможна мъгла“ (жълт контур) и „Риск от заледяване“ (син контур) са отделни прогнозни рискове с иконка. Цветът сам по себе си не определя опасността. Натиснете зоната за часа, основанието и източника. Контур се показва при сигнал в поне 2 от 3 проверени точки в общината от един модел; това е обобщена оценка, а не точна площ на явлението. Липсата на зона не изключва локална мъгла или поледица. Няма измерване на пътната настилка. Официалните предупреждения идват от националната служба. Общински граници: <a href="https://www.geoboundaries.org/" target="_blank" rel="noopener">geoBoundaries / Wikimedia, 2019</a> · <a href="risk-areas/sources.json">източници по държави</a>.</p>
   <p id="weatherZoneStatus" role="status"></p><p id="weatherStatus" role="status"></p><p id="warningStatus" role="status"></p>
   <details id="weatherDetails" hidden><summary>Предупреждения по райони</summary><ul id="weatherList"></ul></details>
-  <p class="weather-credit">Официални предупреждения от националната служба чрез EUMETNET–MeteoAlarm. В България източникът е НИМХ.<br>© EuroGeographics за административните граници</p>
+  <p class="weather-credit">Официални предупреждения от националната служба чрез EUMETNET–MeteoAlarm. В България източникът е НИМХ.<br>Валеж при GPS позицията: <a href="https://www.eumetnet.eu/observations/weather-radar-network/">EUMETNET OPERA / NIMBUS</a>, обработени радарни данни, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.<br>© EuroGeographics за административните граници</p>
   <form method="dialog"><button>Затвори</button></form>
 </dialog>
 
@@ -385,24 +385,24 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
 <div class="toast" id="toast"></div>
 
 </div>
-<script defer src="install.js?v=2026.12.05-1"></script>
-<script defer src="viewport.js?v=2026.12.05-1"></script>
-<script defer src="towns.js?v=2026.12.05-1"></script>
-<script defer src="data.js?v=2026.12.05-1"></script>
-<script defer src="roadlim.js?v=2026.12.05-1"></script>
+<script defer src="install.js?v=2026.12.05-2"></script>
+<script defer src="viewport.js?v=2026.12.05-2"></script>
+<script defer src="towns.js?v=2026.12.05-2"></script>
+<script defer src="data.js?v=2026.12.05-2"></script>
+<script defer src="roadlim.js?v=2026.12.05-2"></script>
 <script defer src="eu-cameras.js"></script>
-<script defer src="cameras.js?v=2026.12.05-1"></script>
-<script defer src="geometry.js?v=2026.12.05-1"></script>
-<script defer src="direction-geometry.js?v=2026.12.05-1"></script>
+<script defer src="cameras.js?v=2026.12.05-2"></script>
+<script defer src="geometry.js?v=2026.12.05-2"></script>
+<script defer src="direction-geometry.js?v=2026.12.05-2"></script>
 <script defer src="eu-tracks.js"></script>
-<script defer src="core.js?v=2026.12.05-1"></script>
-<script defer src="app.js?v=2026.12.05-1"></script>
+<script defer src="core.js?v=2026.12.05-2"></script>
+<script defer src="app.js?v=2026.12.05-2"></script>
 <script defer src="lib/maplibre-gl.js?v=45a9b07a9189"></script>
 <script defer src="feed-areas.js"></script>
-<script defer src="weather-zones.js?v=2026.12.05-1"></script>
-<script defer src="weather.js?v=2026.12.05-1"></script>
-<script defer src="map.js?v=2026.12.05-1"></script>
-<script defer src="navcore.js?v=2026.12.05-1"></script>
-<script defer src="nav.js?v=2026.12.05-1"></script>
+<script defer src="weather-zones.js?v=2026.12.05-2"></script>
+<script defer src="weather.js?v=2026.12.05-2"></script>
+<script defer src="map.js?v=2026.12.05-2"></script>
+<script defer src="navcore.js?v=2026.12.05-2"></script>
+<script defer src="nav.js?v=2026.12.05-2"></script>
 </body>
 </html>

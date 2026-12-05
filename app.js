@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.05-1";
+  var APP_VERSION = "2026.12.05-2";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -469,6 +469,7 @@
   if (!store.get("intro", 0)) { $("intro").classList.add("show"); }
 
   window.SSApp = { model: function () { return model; }, tracker: function () { return tracker; }, cfg: cfg, toast: toast, say: say,
+    weatherPosition: function () { return watchId != null && !demoTimer && lastFix && Date.now()-lastFix.t < 30000 ? [lastFix.lon,lastFix.lat] : null; },
     mapCenter: function () { return window.SSMap ? SSMap.center() : null; },
     isDark: function () { return !!dark; },
     ensureRunning: function () { if (watchId == null && !demoTimer) start(); },

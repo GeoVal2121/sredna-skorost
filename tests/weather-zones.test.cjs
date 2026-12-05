@@ -126,3 +126,17 @@ test('hourly warmer uses the canonical shared route and rejects failed refreshes
  global.fetch=async()=>Response.json({generated:Date.now()-7200000});await assert.rejects(warm(),/not fresh/);
  }finally{global.fetch=original;}
 });
+test('current GPS precipitation uses observed wet and dry cells, with silent forecast fallback',()=>{
+ const {radarCell,condition}=require('../weather-zones.js');
+ const t=Date.UTC(2026,11,5,12),now=t+20*60000,p=[23.325,42.685];
+ const tile={west:23,south:42,time:t+5*60000,cells:'-'.repeat(10000)};
+ const set=c=>{tile.cells='-'.repeat(6832)+c+'-'.repeat(3167);};
+ const d={grid:{west:23,south:42,step:1,rows:2,cols:2},cells:Array.from({length:4},()=>[[9],[90],[3],[0],[0],[0],[61]])};
+ const icon=(pt=p,at=t,n=now)=>condition(d,0,p,radarCell(tile,pt,at,n)).icon;
+ assert.equal(icon(),'cloud-rain');
+ set('0');assert.equal(icon(),'cloud');
+ for(const args of [[p,t+3600000,now],[p,t,t+35*60000],[[24,43],t,now]])assert.equal(icon(...args),'cloud-rain');
+ set('1');d.cells.forEach(c=>c[2][0]=0);assert.equal(icon(),'cloud-rain');
+ d.cells.forEach(c=>c[6][0]=73);assert.equal(icon(),'snowflake');
+ assert.equal(radarCell(tile,p,t,t),null);
+});

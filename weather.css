@@ -90,7 +90,7 @@ html.dark .weather-wind-arrow img{filter:invert(85%) sepia(40%) saturate(500%) h
 #streetWeather{position:relative;isolation:isolate;align-self:flex-start;width:fit-content;max-width:100%;color:var(--tx);--forecast-backdrop:rgba(255,255,255,.92)}
 .top:has(#streetWeather button,#streetWeather .street-warning){padding-bottom:22px}
 #streetWeather::before{content:"";position:absolute;inset:-5px -15px -9px;z-index:-1;pointer-events:none;border-radius:20px;background:var(--forecast-backdrop);filter:blur(9px)}
-body:not(.weather-open) #streetWeather,#streetWeather:not(:has(button,.street-warning)){display:none}
+body:not(.weather-open) #streetWeather,#streetWeather:not(:has(button,.street-warning,.radar-observation)){display:none}
 #streetForecast button{font-size:24px;font-weight:650;gap:7px}
 #streetForecast button small{justify-self:start}
 html.dark #streetWeather{--forecast-backdrop:rgba(14,25,42,.92)}
@@ -107,7 +107,7 @@ html.dark .night-weather{display:block}
 #streetRisks button{pointer-events:auto;padding:2px;max-width:none}
 
 .weather-place-label.maplibregl-marker>*{opacity:var(--place-opacity,1)}
-#streetForecast button img{width:42px;height:42px}
+#streetForecast button img,#streetForecast .radar-observation{width:42px;height:42px}
 #streetForecast button{animation:street-weather-enter 200ms ease-out}
 @keyframes street-weather-enter{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){#streetForecast button{animation:none}}

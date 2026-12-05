@@ -313,6 +313,6 @@
     $('weatherLegend').onerror=function(){this.hidden=true;$('weatherStatus').textContent='Легендата не е достъпна.';};
     $('weatherLegend').onload=function(){this.hidden=mode!=='precip';};
     document.addEventListener('visibilitychange',function(){if(enabled&&!document.hidden)refreshWarnings();});
-    setInterval(function(){if(enabled&&!document.hidden){updateWarnings();refreshWarnings();if(root.SSWeatherZones)SSWeatherZones.show(enabled,selected,mode);}},60000);
+    setInterval(function(){if(enabled&&!document.hidden){if(Number($('weatherHour').value)===0 && selected!==hour(Date.now())){selected=hour(Date.now());forecast();}updateWarnings();refreshWarnings();if(root.SSWeatherZones)SSWeatherZones.show(enabled,selected,mode);}},60000);
   };
 })(typeof window !== 'undefined' ? window : globalThis);

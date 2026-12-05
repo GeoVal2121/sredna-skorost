@@ -47,9 +47,17 @@
     var w=windAt(data,h,lon,lat);if(w&&w.speed>=10)result.push({kind:'wind',icon:'wind',text:Math.round(w.speed)+' км/ч',towards:w.towards});
     return result;
   }
-  function condition(d,h,point){
+  function radarCell(tile,point,selected,now){
+    if(!tile || selected!==Math.floor(now/3600000)*3600000 || !Number.isFinite(tile.time) || tile.time>now || now-tile.time>=1800000)return null;
+    var x=Math.floor(point[0]*100)-tile.west*100,y=Math.floor(point[1]*100)-tile.south*100;
+    if(x<0||x>=100||y<0||y>=100)return null;
+    var cell=tile.cells[y*100+x];return cell==='1'?true:cell==='0'?false:null;
+  }
+  function condition(d,h,point,wet){
     var v=sample(d,h,point[0],point[1]);
-    return conditions(d,h,point[0],point[1]).find(function(c){return c.kind!=='wind';})||(!v||v[1]===null?{icon:'cloud',text:'Няма данни за облачността'}:v[1]>=75?{icon:'cloud',text:'Облачно'}:v[1]>=25?{icon:'partly-cloudy',text:'Променлива облачност'}:{icon:'sun',text:'Ясно'});
+    var signals=conditions(d,h,point[0],point[1]);
+    if(wet===true)return signals.find(function(c){return c.kind==='snow'||c.kind==='ice';})||{kind:'rain',icon:'cloud-rain',text:'Валеж'};
+    return signals.find(function(c){return c.kind!=='wind' && (wet!==false || c.kind==='fog');})||(!v||v[1]===null?{icon:'cloud',text:'Няма данни за облачността'}:v[1]>=75?{icon:'cloud',text:'Облачно'}:v[1]>=25?{icon:'partly-cloudy',text:'Променлива облачност'}:{icon:'sun',text:'Ясно'});
   }
   function contains(geometry,p){
     function ring(r){var inside=false;for(var i=0,j=r.length-1;i<r.length;j=i++)if((r[i][1]>p[1])!==(r[j][1]>p[1])&&p[0]<(r[j][0]-r[i][0])*(p[1]-r[i][1])/(r[j][1]-r[i][1])+r[i][0])inside=!inside;return inside;}
@@ -80,7 +88,7 @@
     });
     return {type:'FeatureCollection',features:features};
   }
-  var api={streetZoom:14,sample:sample,windAt:windAt,thermometer:thermometer,conditions:conditions,condition:condition,contains:contains,riskZones:riskZones,riskCandidates:riskCandidates,fogSignal:fogSignal,hazardSignal:hazardSignal};root.SSWeatherZones=api;if(typeof module!=='undefined')module.exports=api;
+  var api={radarCell:radarCell,streetZoom:14,sample:sample,windAt:windAt,thermometer:thermometer,conditions:conditions,condition:condition,contains:contains,riskZones:riskZones,riskCandidates:riskCandidates,fogSignal:fogSignal,hazardSignal:hazardSignal};root.SSWeatherZones=api;if(typeof module!=='undefined')module.exports=api;
   if(typeof document==='undefined')return;
   var gridKey, map,data,pending,active=false,time=0,mode="overview";
   var $=function(id){return document.getElementById(id);};
@@ -194,8 +202,8 @@
     row('temperature',v[0]===null?'Температура: няма данни':Math.round(v[0])+'°C');
     var wind=row('wind',w?('Вятър '+Math.round(w.speed)+' км/ч'):'Вятър: няма данни');
     if(w&&w.speed>=.5){var arrow=icon('arrow-up');arrow.className='weather-place-arrow';arrow.style.transform='rotate('+(w.towards-map.getBearing())+'deg)';wind.append(arrow);wind.title='Към '+['север','североизток','изток','югоизток','юг','югозапад','запад','северозапад'][Math.round(w.towards/45)%8];}
-    row('cloud-rain',v[2]===null?'Валежи: няма данни':'Валежи '+v[2].toLocaleString('bg-BG',{minimumFractionDigits:1,maximumFractionDigits:1})+' мм/ч');
-    var c=condition(data,h,place.point);row(c.icon,c.text);
+    row('cloud-rain',place.wet===true?'Има валеж':place.wet===false?'Без валеж':v[2]===null?'Валежи: няма данни':'Валежи '+v[2].toLocaleString('bg-BG',{minimumFractionDigits:1,maximumFractionDigits:1})+' мм/ч');
+    var c=condition(data,h,place.point,place.wet);row(c.icon,c.text);
     button.setAttribute('aria-expanded','true');
     var rect=button.getBoundingClientRect(),mapRect=map.getContainer().getBoundingClientRect(),at=map.unproject([rect.x+rect.width/2-mapRect.x,rect.y+rect.height/2-mapRect.y]);
     popup=new maplibregl.Popup({className:'weather-place-popup',maxWidth:'230px',offset:22,closeOnMove:true,focusAfterOpen:true}).setLngLat(at).setDOMContent(box).addTo(map);
@@ -227,12 +235,44 @@
     markers=kept;
     if(!markers.length)zoneMarkers(markerTime,true);
   }
+  var radarTile=null,radarKey='',radarRetry=0,radarTask=null,lastGpsCell='';
+  function localPoint(t){
+    if(!active || (mode!=='overview'&&mode!=='precip') || t!==Math.floor(Date.now()/3600000)*3600000)return null;
+    var p=root.SSApp?.weatherPosition?.();
+    return p && map.getBounds().contains(p) && p[0]>=-36 && p[0]<78 && p[1]>=30 && p[1]<87 ? p : null;
+  }
+  function syncRadar(){
+    if(!map || !active || document.hidden)return;
+    var selected=markerTime??time,p=localPoint(selected);
+    var gpsCell=p?Math.floor(p[0]*100)+','+Math.floor(p[1]*100):'';
+    var key=p?Math.floor(p[0])+','+Math.floor(p[1]):'';
+    if(key!==radarKey){radarKey=key;radarTile=null;radarRetry=0;radarTask=null;}
+    if(lastGpsCell!==gpsCell || (radarTile && Date.now()-radarTile.time>=1800000)){
+      lastGpsCell=gpsCell;
+      if(radarTile && Date.now()-radarTile.time>=1800000)radarTile=null;
+      zoneMarkers(selected);
+    }
+    if(!p || radarTask || Date.now()<radarRetry)return;
+    radarRetry=Date.now()+120000;
+    var task=fetch('/.netlify/functions/weather-radar?tile='+key,{signal:AbortSignal.timeout(20000)})
+      .then(function(r){return r.status===200?r.json():null;}).then(function(d){
+        if(radarTask!==task || !d || d.west!==Math.floor(p[0]) || d.south!==Math.floor(p[1]) || typeof d.cells!=='string' || d.cells.length!==10000 || !Number.isFinite(d.time) || Date.now()-d.time>=1800000)return;
+        radarTile=d;
+        if(active && localPoint(markerTime??time))zoneMarkers(markerTime??time);
+      }).catch(function(){}).finally(function(){if(radarTask===task)radarTask=null;});
+    radarTask=task;
+  }
   function zoneMarkers(t,regionalOnly){
     markerTime=typeof t==='number'?t:time;
     var dock=document.getElementById("streetForecast"),showRegional=false;
     placesDirty=false;closeDetails();markers.forEach(function(m){m.remove();});markers=[];
     var h=data?data.times.indexOf(markerTime/1000):-1;if(!map.getStyle()||!active||h<0){
-      dock.replaceChildren();regionalPeak=null;if(map.getStyle())drawWind(h);return;
+      dock.replaceChildren();regionalPeak=null;
+      var point=localPoint(markerTime);
+      if(point && radarCell(radarTile,point,markerTime,Date.now())===true){
+        var observed=icon('color/cloud-rain');observed.className='radar-observation';observed.alt='Валеж';dock.append(observed);
+      }
+      if(map.getStyle())drawWind(h);return;
     }
     drawWind(h);
     var box=map.getContainer().getBoundingClientRect(),occupied=[],seen=new Set(),center=map.getCenter(),bounds=map.getBounds();
@@ -246,15 +286,18 @@
       if(name&&f.geometry.type==='Point'&&map.getZoom()>=({city:0,town:9,village:12,suburb:13,neighbourhood:13,hamlet:14}[p.class]??Infinity))places.push({name:name,point:f.geometry.coordinates,rank:p.class==='city'?0:p.class==='town'?1:2});
     });
     places.sort(function(a,b){return a.rank-b.rank||map.project(a.point).dist(map.project(center))-map.project(b.point).dist(map.project(center));});
-    places.push({name:'Прогноза за района',point:[center.lng,center.lat],regional:true});
+    var gps=localPoint(markerTime),ownVisible=false;
+    if(gps && placeFeatures.length)places.unshift({name:'Моето място',point:gps,own:true});
+    places.push({name:gps?'Моето място':'Прогноза за района',point:gps||[center.lng,center.lat],regional:true,own:!!gps});
     // ponytail: at most 3 phone / 5 desktop forecasts; minor places appear only at local zoom.
     places.forEach(function(place){
 
-      if(place.regional&&markers.length)return;
-      if(markers.length>=(box.width<600?3:5)||seen.has(place.name)||!bounds.contains(place.point))return;
+      if(place.regional && (ownVisible || (!gps && markers.length)))return;
+      if((!place.regional && markers.length>=(box.width<600?3:5))||seen.has(place.name)||!bounds.contains(place.point))return;
       var v=sample(data,h,place.point[0],place.point[1]);if(!v)return;
-      var c=condition(data,h,place.point),temp=v[0]===null?'— °C':Math.round(v[0])+'°C';
-      var el=(place.regional&&dock.firstElementChild)||document.createElement('button');el.type='button';el.className='weather-place-label';el.setAttribute('aria-expanded','false');el.setAttribute('aria-label',place.name+': '+c.text+', '+temp+'. Подробности за прогнозата');
+      place.wet=place.own?radarCell(radarTile,place.point,markerTime,Date.now()):null;
+      var c=condition(data,h,place.point,place.wet),temp=v[0]===null?'— °C':Math.round(v[0])+'°C';
+      var el=(place.regional&&dock.querySelector('button'))||document.createElement('button');el.type='button';el.className='weather-place-label';el.setAttribute('aria-expanded','false');el.setAttribute('aria-label',place.name+': '+c.text+', '+temp+'. Подробности за прогнозата');
       el.dataset.placeName=place.name;var value=document.createElement('span');value.textContent=temp;
       var symbol=icon(mode==='temperature'?'temperature':mode==='wind'?'wind':mode==='cloud'?'cloud':c.icon);
       if(mode==='overview'){symbol.src='lib/weather-icons/color/'+c.icon+'.svg';symbol.classList.add('weather-condition-icon');}
@@ -284,7 +327,7 @@
       if(place.regional){
         showRegional=true;
         if(regionalPeak===null)regionalPeak=map.getZoom();
-        if(!el.parentNode)dock.append(el);
+        if(!el.parentNode)dock.replaceChildren(el);
         return;
       }
       var marker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(place.point).addTo(map),r=el.getBoundingClientRect(),anchor=map.project(place.point),width=r.width,height=r.height;
@@ -298,6 +341,7 @@
         if(!coversName&&!overlaps&&r.left>=box.left+8&&r.right<=box.right-8&&r.top>=box.top+8&&r.bottom<=box.bottom-8){fits=true;break;}
       }
       if(!fits){marker.remove();return;}
+      if(place.own)ownVisible=true;
       marker.setOffset(offsets[i]);occupied.push({left:r.left-24,right:r.right+24,top:r.top-24,bottom:r.bottom+24});markers.push(marker);seen.add(place.name);
     });
     if(!showRegional){dock.replaceChildren();regionalPeak=null;}
@@ -387,6 +431,7 @@
     }
   }
   api.mount=function(m){map=m;
+    setInterval(syncRadar,5000);
     function syncBearing(){document.body.style.setProperty('--weather-bearing',map.getBearing()+'deg');}
     syncBearing();map.on('rotate',syncBearing);map.on('movestart',function(){moveZoomed=false;});map.on('zoom',function(){moveZoomed=true;syncForecastZoom();});map.on('idle',function(){if(placesDirty){zoneMarkers();return;}settlePlaceLabels();});map.on('moveend',function(){if(!moveZoomed&&!api.streetView)regionalPeak=null;drawRisks(data?data.times.indexOf(time/1000):-1);placesDirty=true;if(active&&forecastKey()!==gridKey)api.show(true,time,mode);loadRiskEvidence();});map.on('resize',function(){drawRisks(data?data.times.indexOf(time/1000):-1);placesDirty=true;loadRiskEvidence();});map.on('style.load',function(){if(active)render();});
     map.on('click',function(e){

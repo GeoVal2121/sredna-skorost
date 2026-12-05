@@ -1,0 +1,3 @@
+[functions."weather-radar"]
+  node_bundler = "esbuild"
+  external_node_modules = ["geotiff", "proj4"]
