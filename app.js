@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.05-4";
+  var APP_VERSION = "2026.12.05-5";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -107,10 +107,10 @@
   function onEvent(e) {
     var s = e.sec, nm = s ? s.from + " – " + s.to : "";
     if (e.type === "approach") {
-      say("Внимание, " + (e.approx ? "наближавате" : "след " + kmText(e.dist) + " навлизате в") + " зона за средна скорост " + nm + ". Ограничение " + s.limit + (s.upcoming ? ". Зоната още не е въведена." : "."));
+      say("Внимание, " + (e.approx ? "наближавате" : "след " + kmText(e.dist) + " навлизате в") + " зона за средна скорост " + nm + (s.limit == null ? "" : ". Ограничение " + s.limit) + (s.upcoming ? ". Зоната още не е въведена." : "."));
     } else if (e.type === "enter") {
       $("res").hidden = true;
-      say("Навлизате в зона за средна скорост " + nm + ". Дължина " + String(Math.round(s.L * 10) / 10).replace(".", ",") + " километра, ограничение " + s.limit + ".", true);
+      say("Навлизате в зона за средна скорост " + nm + ". Дължина " + String(Math.round(s.L * 10) / 10).replace(".", ",") + " километра" + (s.limit == null ? "" : ", ограничение " + s.limit) + ".", true);
     } else if (e.type === "over") {
       beep(3);
       say("Превишавате средната скорост. Средна " + r0(e.avg) + " при ограничение " + s.limit + "." +
@@ -119,12 +119,12 @@
       say("Средната скорост вече е под ограничението.");
     } else if (e.type === "finish") {
       if (e.over) beep(2);
-      say("Напускате зоната за средна скорост. Вашата средна скорост е " + r0(e.avg) + (e.over ? ", над ограничението " + s.limit + "." : ", в рамките на ограничението."), true);
+      say("Напускате зоната за средна скорост. Вашата средна скорост е " + r0(e.avg) + (e.over ? ", над ограничението " + s.limit + "." : s.limit == null ? "." : ", в рамките на ограничението."), true);
       var res = $("res");
       res.hidden = false; res.className = "card result" + (e.over ? " over" : "");
       res.innerHTML = "<h2>Последна отсечка</h2><div class='sec-name'><div><small>" + s.roadName + "</small>" + nm +
         "</div></div><p style='margin-top:6px;font-size:20px'>Средна: <b style='color:" + (e.over ? "var(--bad)" : "var(--ok)") + "'>" +
-        r0(e.avg) + " км/ч</b> <span class='mut'>(ограничение " + s.limit + ", " + r0(e.minutes) + " мин.)</span></p>";
+        r0(e.avg) + " км/ч</b> <span class='mut'>(" + (s.limit == null ? "" : "ограничение " + s.limit + ", ") + r0(e.minutes) + " мин.)</span></p>";
       store.set("last", { name: nm, road: s.roadName, avg: e.avg, limit: s.limit, t: Date.now() });
     } else if (e.type === "abort") {
       say("Напускате зоната за средна скорост " + nm + ".");
@@ -191,7 +191,7 @@
     var s = tracker.recover(p, now, prev, lineOf);
     if (s) {
       $("res").hidden = true;
-      say("Навлизате в зона за средна скорост " + s.from + " – " + s.to + ". Ограничение " + s.limit + ".", true);
+      say("Навлизате в зона за средна скорост " + s.from + " – " + s.to + (s.limit == null ? "" : ". Ограничение " + s.limit) + ".", true);
     }
   }
   function saveAct(t) {
@@ -335,12 +335,12 @@
     $("act").hidden = !st; $("idle").hidden = !!st || (!!tracker.last && !tracker.cands.length);
     // километражът свети в червено, когато средната в зоната е над лимита; оранжев кант при текуща скорост над лимита
     $("spdBox").classList.toggle("over", !!st && st.status === "over");
-    $("spdBox").classList.toggle("fast", !!st && st.status !== "over" && tracker.speed > st.sec.limit);
+    $("spdBox").classList.toggle("fast", !!st && st.status !== "over" && st.sec.limit != null && tracker.speed > st.sec.limit);
     if (st) {
       var s = st.sec;
       $("aRoad").textContent = s.roadName + (s.upcoming ? " · предстояща" : "");
       $("aName").textContent = s.from + " → " + s.to;
-      $("aLim").textContent = s.limit;
+      $("aLim").textContent = s.limit ?? "–";
       $("aBar").style.width = Math.min(100, st.trav / s.L * 100) + "%";
       $("aAvg").textContent = st.avg == null ? "–" : r0(st.avg);
       $("aAvgCell").className = "cell big " + st.status;
@@ -365,7 +365,7 @@
     var tag = function (k) { var s = model.points[k].src; return "<span class='tag " + s + "'>" + (s === "approx" ? "≈" : s === "osm" ? "OSM" : s === "bgtoll" ? "НТУ" : "✓") + "</span>"; };
     $("list").innerHTML = model.sections.map(function (s) {
       return "<div><span>" + s.roadName + ": " + tag(s.fromKey) + " " + s.from + " → " + s.to + " " + tag(s.toKey) +
-        (s.upcoming ? " <span class='tag u'>предстояща</span>" : "") + "</span><span class='mut'>" + s.L.toFixed(1).replace(".", ",") + " км · " + s.limit + "</span></div>";
+        (s.upcoming ? " <span class='tag u'>предстояща</span>" : "") + "</span><span class='mut'>" + s.L.toFixed(1).replace(".", ",") + " км" + (s.limit == null ? "" : " · " + s.limit) + "</span></div>";
     }).join("");
   }
   var tt;
@@ -477,7 +477,7 @@
   rebuild();
   var last = store.get("last", null);
   if (last && Date.now() - last.t < 6 * 3600e3) {
-    var res = $("res"); res.hidden = false; res.className = "card result" + (last.avg > last.limit ? " over" : "");
+    var res = $("res"); res.hidden = false; res.className = "card result" + (last.limit != null && last.avg > last.limit ? " over" : "");
     res.innerHTML = "<h2>Последна отсечка</h2>" + last.road + " · " + last.name + ": <b>" + r0(last.avg) + " км/ч</b>";
   }
   if (/demo/.test(location.hash)) demo();

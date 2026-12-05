@@ -122,15 +122,20 @@
   }
   var cameraSize = ["interpolate", ["linear"], ["zoom"], 5, 0.58, 8, 0.6, 14, 1];
   var endpointRadius = ["interpolate", ["linear"], ["zoom"], 6, 4, 12, 8, 16, 11];
-  var europeSource;
+  var europeSource, tutorSource;
   function updateEuropeCameras() {
     var source = map.getSource("eu-average");
     if (!source) return;
     var visible = App.cfg.cams !== false;
-    ["eu-average-road", "eu-average-endpoint", "eu-average-camera", "eu-camera-overview", "eu-camera-border"].forEach(function (id) {
+    ["eu-average-road", "eu-average-endpoint", "eu-average-camera", "it-tutor-road", "eu-camera-overview", "eu-camera-border"].forEach(function (id) {
       if (map.getLayoutProperty(id, "visibility") !== (visible ? "visible" : "none"))
         map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
     });
+    var tutor = map.getSource("it-tutor");
+    if (visible && tutor && tutor !== tutorSource && map.getZoom() >= 5 && map.getBounds().intersects([[6,36],[19,48]])) {
+      tutorSource = tutor;
+      tutor.setData("italy-tutor.geojson");
+    }
     if (visible && map.getZoom() >= 5 && europeSource !== source) {
       europeSource = source;
       source.setData("average-europe.geojson");
@@ -206,13 +211,17 @@
       if (!map.hasImage("cam")) map.addImage("cam", camIcon(), { pixelRatio: 2 });
       map.addSource("eu-average", { type: "geojson", data: {type:"FeatureCollection",features:[]},
         attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>' });
-      addBelow({id:"eu-average-road",type:"line",source:"eu-average",minzoom:5,filter:["all",["==",["geometry-type"],"LineString"],["!",["in",["get","osm"],["literal",(window.SS_EU_TRACKS||[]).map(function(row){return "relation/"+row[0];})]]]],
+      addBelow({id:"eu-average-road",type:"line",source:"eu-average",minzoom:5,filter:["all",["==",["geometry-type"],"LineString"],["!",["in",["get","osm"],["literal",(window.SS_EU_TRACKS||[]).map(function(row){return "relation/"+row[0];}).concat(["relation/11264280","relation/21894274","relation/21894313"])]]]],
         paint:{"line-color":"#e98217","line-width":4,"line-opacity":0.85}});
       map.addLayer({id:"eu-average-camera",type:"symbol",source:"eu-average",minzoom:5,filter:["==",["get","role"],"device"],
         layout:{"icon-image":"cam","icon-size":cameraSize,"icon-allow-overlap":true}});
       map.addLayer({id:"eu-average-endpoint",type:"circle",source:"eu-average",minzoom:5,
         filter:["in",["get","role"],["literal",["from","to"]]],
         paint:{"circle-radius":endpointRadius,"circle-color":COL.osm,"circle-stroke-color":"#fff","circle-stroke-width":2.5}});
+      map.addSource("it-tutor",{type:"geojson",data:{type:"FeatureCollection",features:[]},
+        attribution:'<a href="https://poliziadistato.it/articolo/51">Polstrada</a> · <a href="https://tutor.dynv6.net/">Портали: nesgo.sn</a> · <a href="https://www.openstreetmap.org/copyright">Път: © OSM</a>'});
+      addBelow({id:"it-tutor-road",type:"line",source:"it-tutor",minzoom:5,
+        filter:["!",["has","tracking"]],paint:{"line-color":"#e98217","line-width":4,"line-opacity":0.85}});
       map.addSource("eu-camera-overview",{type:"geojson",data:"eu-cameras/overview.geojson"});
       map.addLayer({id:"eu-camera-overview",type:"symbol",source:"eu-camera-overview",minzoom:5,maxzoom:8,filter:["!=",["get","border"],true],
         layout:{"icon-image":"cam","icon-size":cameraSize,"icon-padding":2}});
@@ -254,7 +263,7 @@
         if (clickedPoint(e)) return;
         var p = e.features[0].properties, section = App.model().sections.find(function (s) { return s.id === p.id; });
         showInfo(e, section.from + " → " + section.to, section.roadName,
-          kmLabel(p.L) + " км · ограничение " + p.limit + " км/ч · " + (Number.parseInt(p.id, 10) >= 1000000000 ? "по данни на OpenStreetMap" : p.up == 1 ? "предстояща" : "сертифицирана"));
+          kmLabel(p.L) + " км" + (section.limit == null ? "" : " · ограничение " + section.limit + " км/ч") + " · " + (section.roadName.includes(" · Tutor · ") ? "Polstrada" : Number.parseInt(p.id, 10) >= 1000000000 ? "по данни на OpenStreetMap" : p.up == 1 ? "предстояща" : "сертифицирана"));
       });
       map.on("click", "cams", function (e) {
         if (clickedPoint(e)) return;
@@ -273,12 +282,21 @@
       var source=map && map.getSource("cams");
       if(source)source.setData(camsGeo());
     }
-    map.on("moveend",refreshCameraView);
+    map.on("moveend",function(){refreshCameraView();if(ready)updateEuropeCameras();});
     window.addEventListener('eu-cameras-loaded',refreshCameraView);
     map.on("zoomend", updateEuropeCameras);
     map.on("click",["eu-camera-overview","eu-camera-border"],function(e){
       setFollow(false);
       map.easeTo({center:e.features[0].geometry.coordinates,zoom:9,duration:450});
+    });
+    map.on("click", "it-tutor-road", function(e){
+      if(clickedPoint(e))return;
+      var p=e.features[0].properties, detail="Polstrada";
+      if(p.kmFrom != null)detail+=" · км "+p.kmFrom+" → "+p.kmTo;
+      if(p.lightLimit)detail+=" · "+p.lightLimit+" км/ч за МПС до 3,5 т (по данни на Tangenziale di Napoli, 2025)";
+      if(p.tunnelLimit)detail+=" · в тунела "+p.tunnelLimit+" км/ч, при изхода "+p.exitLimit+" км/ч";
+      if(p.approx)detail+=" · приблизителни позиции на порталите";
+      showInfo(e,p.entry+" → "+p.exit,p.road+" · Tutor · Италия",detail);
     });
     map.on("click", ["eu-average-camera","eu-average-endpoint","eu-average-road"], function(e) {
       if (clickedPoint(e)) return;

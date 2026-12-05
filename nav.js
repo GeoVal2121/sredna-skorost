@@ -147,7 +147,7 @@
       route = r; SSMap.setRoute(r.line, true);
       var secs = NC.sectionsOnRoute(r, App.model(), window.SS_GEO, SSCore.decodePolyline);
       var secHtml = secs.length ? "<p class='secs'>По маршрута: " + secs.length + " отсечки за средна скорост<br><small>" +
-        secs.map(function (x) { return esc(x.sec.roadName + " " + x.sec.from + " → " + x.sec.to + " (" + x.sec.limit + ")"); }).join("<br>") + "</small></p>" : "<p class='mut'>По маршрута няма отсечки за средна скорост.</p>";
+        secs.map(function (x) { return esc(x.sec.roadName + " " + x.sec.from + " → " + x.sec.to + (x.sec.limit == null ? "" : " (" + x.sec.limit + ")")); }).join("<br>") + "</small></p>" : "<p class='mut'>По маршрута няма отсечки за средна скорост.</p>";
       showPrev("<b>" + esc(d.name) + "</b><p class='sum'><span>" + fmtDur(r.duration) + "</span> · " + NC.distText(r.total) + " · пристигане " + clock(r.duration) + "</p>" +
         (fromCenter ? "<p class='mut'>Без GPS: маршрутът е от центъра на картата.</p>" : "") + secHtml, true);
     }).catch(function () { showPrev("<b>" + esc(d.name) + "</b><p class='mut'>Не намерих маршрут. Провери връзката.</p>", false); });

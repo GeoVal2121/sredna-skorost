@@ -20,12 +20,12 @@
   // overrides: { "T:Чирпан": { p:[lat,lon], src:"osm"|"manual" } }
   function addEuropeanSections(data, rows, geometry) {
     rows.forEach(function (row) {
-      var id = row[0], road = "eu-" + id, start = "Вход", end = "Изход";
-      data.roads[road] = row[6] + " · OSM " + id;
+      var id = row[0], road = "eu-" + id, start = row[8] || "Вход", end = row[9] || "Изход";
+      data.roads[road] = row[7] ? row[7] + " · Tutor · Италия" : row[6] + " · OSM " + id;
       data.points[road + ":" + start] = row[1];
       data.points[road + ":" + end] = row[2];
       data.exact.push(road + ":" + start, road + ":" + end);
-      data.sections.push([road, start, 0, end, row[3] / 1000, row[4], "+", "-", row[3], 1000000000 + id]);
+      data.sections.push([road, start, row[10] ?? 0, end, row[11] ?? row[3] / 1000, row[4], "+", "-", row[3], 1000000000 + id]);
       geometry[(1000000000 + id) + "f"] = row[5];
     });
   }
@@ -183,7 +183,7 @@
     var a = this.active, pts = this.m.points, self = this;
     if (a && a.sec.toKey === key) {
       var hours = (n.t - a.t0) / 3600000, avg = hours > 0 ? a.sec.L / hours : 0;
-      ev.push({ type: "finish", sec: a.sec, avg: avg, over: avg > a.sec.limit, minutes: hours * 60 });
+      ev.push({ type: "finish", sec: a.sec, avg: avg, over: a.sec.limit != null && avg > a.sec.limit, minutes: hours * 60 });
       this.active = null;
     }
     this.m.sections.forEach(function (s) {
@@ -199,11 +199,11 @@
     var remaining = Math.max(s.L - trav, 0), target = s.limit - this.margin;
     var avg = h > 10 / 3600 ? trav / h : null;
     var remT = s.L / target - h, rec;
-    if (remaining < 0.05) rec = null;
+    if (s.limit == null || remaining < 0.05) rec = null;
     else if (remT <= 0) rec = s.limit;
     else rec = Math.min(s.limit, remaining / remT);
     var v = Math.max(this.speed, 1), predicted = s.L / (h + remaining / v);
-    var status = avg == null ? "ok" : avg > s.limit ? "over" : avg > target ? "warn" : "ok";
+    var status = s.limit == null || avg == null ? "ok" : avg > s.limit ? "over" : avg > target ? "warn" : "ok";
     return { sec: s, elapsedMin: h * 60, trav: trav, remaining: remaining, avg: avg, rec: rec, predicted: predicted, status: status };
   };
 

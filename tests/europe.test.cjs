@@ -62,3 +62,28 @@ test('Bulgarian fixed cameras use the same overview grid as the European tiles',
   }));
   for(const [lat,lon] of rows) assert(cells.has(Math.floor(lat*4)+','+Math.floor(lon*4)));
 });
+
+test('Italian Tutor catalogue preserves direction, grouped OSM matches and vehicle-specific limits',()=>{
+  const catalogue=JSON.parse(fs.readFileSync(path.join(__dirname,'../italy-tutor.geojson'),'utf8'));
+  const sections=catalogue.features.map(f=>f.properties);
+  assert.equal(new Set(sections.map(s=>[s.road,s.entry,s.exit].join('|'))).size,204);
+  assert.equal(sections.filter(s=>s.groupOsm).length,6);
+  assert.equal(new Set(sections.filter(s=>s.groupOsm).map(s=>s.groupOsm)).size,2);
+  assert.equal(sections.filter(s=>s.osm).length,3);
+  assert.equal(sections.filter(s=>s.lightLimit!=null).length,8);
+  assert(sections.every(s=>s.lightLimit==null || (s.road==='A56'&&s.lightLimit===80&&s.limitSource==='naples')));
+  const ctx={};load('data.js',ctx);load('eu-tracks.js',ctx);
+  const geom={};core.addEuropeanSections(ctx.SS_DATA,ctx.SS_EU_TRACKS,geom);
+  const model=core.buildModel(ctx.SS_DATA,{}),t=new core.Tracker(model,{margin:3});
+  const tracks=model.sections.filter(s=>s.roadName.includes('Tutor'));
+  assert.equal(tracks.length,2);
+  for(const s of tracks){
+    assert.equal(s.limit,null);
+    assert.equal(s.roadName,'A26 · Tutor · Италия');
+    t.active={sec:s,t0:0,odo0:t.odo-1000};
+    const state=t.activeState(30000);
+    assert(state.avg>110);assert.equal(state.status,'ok');assert.equal(state.rec,null);
+    const ev=[];t.pass(s.toKey,{t:60000},ev);
+    assert(ev.some(e=>e.type==='finish'&&e.avg>110&&!e.over));
+  }
+});
