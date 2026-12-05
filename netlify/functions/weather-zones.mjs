@@ -2,6 +2,32 @@
 const bulgaria = {west:22, south:41.1, step:0.3, cols:24, rows:12};
 const fields = ['temperature_2m','cloud_cover','precipitation','snowfall','wind_speed_10m','wind_direction_10m','weather_code','visibility','relative_humidity_2m'];
 const regions = new Map();
+// Two attempts share a deadline shorter than the client's 25-second timeout.
+async function fetchForecast(url) {
+  const deadline=Date.now()+20000;
+  for(let attempt=0;;attempt++){
+    let delay=250, retryable=true;
+    try {
+      const timeout=Math.min(attempt ? 20000 : 10000,deadline-Date.now());
+      const response=await fetch(url,{signal:AbortSignal.timeout(Math.max(1,timeout)),redirect:'error'});
+      if(!response.ok){
+        retryable=[408,429,500,502,503,504].includes(response.status);
+        const after=response.headers.get('retry-after');
+        if(after!==null){
+          const wait=/^\d+$/.test(after)?Number(after)*1000:Date.parse(after)-Date.now();
+          if(Number.isFinite(wait))delay=Math.max(delay,wait);
+        }else if(response.status===429)retryable=false;
+        await response.body?.cancel();
+        throw new Error('Upstream status '+response.status);
+      }
+      if(!/json/i.test(response.headers.get('content-type')||''))throw new Error('Expected upstream JSON');
+      return await response.json();
+    }catch(error){
+      if(attempt || !retryable || Date.now()+delay+1000>=deadline)throw error;
+      await new Promise(resolve=>setTimeout(resolve,delay));
+    }
+  }
+}
 export default async function handler(request) {
   if (request.method !== 'GET') return new Response('Method not allowed',{status:405});
   const query = new URL(request.url).search;
@@ -29,9 +55,7 @@ export default async function handler(request) {
         (grid.west+i%grid.cols*grid.step).toFixed(2)]);
       const url=new URL('https://api.open-meteo.com/v1/forecast');
       url.search=new URLSearchParams({latitude:points.map(p=>p[0]).join(','),longitude:points.map(p=>p[1]).join(','),hourly:fields.join(','),models:model,forecast_hours:'60',past_hours:'3',timezone:'GMT',timeformat:'unixtime',wind_speed_unit:'kmh'});
-      const response=await fetch(url,{signal:AbortSignal.timeout(20000),redirect:'error'});
-      if(!response.ok||!/json/i.test(response.headers.get('content-type')||''))throw new Error('Upstream status '+response.status);
-      const results=await response.json();
+      const results=await fetchForecast(url);
       if(!Array.isArray(results)||results.length!==points.length)throw new Error('Incomplete grid');
       const times=results[0].hourly?.time;
       if (!Array.isArray(times) || times.length!==63 || times.some((t,i)=>!Number.isInteger(t)||i&&t-times[i-1]!==3600) || Math.abs(times[3]*1000-Date.now())>3600000) throw new Error('Invalid times');
@@ -56,9 +80,12 @@ export default async function handler(request) {
     }
     const cached=entry.cached;
     const ttl=Math.max(1,Math.floor((cached.generated+3600000-Date.now())/1000));
-    return Response.json(cached,{headers:{'Cache-Control':'public, max-age='+Math.min(60,ttl),'Netlify-CDN-Cache-Control':'public, durable, max-age='+ttl,'X-Content-Type-Options':'nosniff'}});
+    return Response.json(cached,{headers:{'Cache-Control':'public, max-age='+Math.min(60,ttl),'Netlify-CDN-Cache-Control':'public, durable, max-age='+ttl,'Netlify-Vary':'query=tile|v','X-Content-Type-Options':'nosniff'}});
   } catch(error) {
-    console.warn('Regional forecast refresh failed:',error.name,error.message);
+    console.warn('Regional forecast refresh failed:',key,error.name,error.message);
+    if(entry.cached && Date.now()-entry.cached.generated<7200000){
+      return Response.json(entry.cached,{headers:{'Cache-Control':'no-store'}});
+    }
     return new Response('Regional forecast unavailable',{status:502,headers:{'Cache-Control':'no-store'}});
   }
 }

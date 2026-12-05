@@ -140,3 +140,27 @@ test('current GPS precipitation uses observed wet and dry cells, with silent for
  d.cells.forEach(c=>c[6][0]=73);assert.equal(icon(),'snowflake');
  assert.equal(radarCell(tile,p,t,t),null);
 });
+test('cold European tiles recover on a shared retry and expire the fallback after two hours',async()=>{
+  const handler=(await import('../netlify/functions/weather-zones.mjs')).default;
+  const originalFetch=global.fetch, originalNow=Date.now, start=Date.now(); let clock=start;
+  Date.now=()=>clock;
+  try {
+    for(const tile of ['18,39','0,48']){
+      clock=start;
+      const req=new Request('https://local/?tile='+tile);let calls=0;
+      global.fetch=async url=>{
+        if(++calls===1)return new Response(null,{status:503});
+        const time=Array.from({length:63},(_,i)=>Math.floor(clock/3600000)*3600+(i-3)*3600);
+        const hourly=Object.fromEntries(url.searchParams.get('hourly').split(',').map(f=>[f,time.map(()=>0)]));
+        return Response.json(Array.from({length:299},()=>({hourly:{...hourly,time}})));
+      };
+      const replies=await Promise.all([handler(req),handler(req)]);
+      assert.equal(calls,2);assert(replies.every(r=>r.status===200));
+      const d=await replies[0].json();assert.equal(d.grid.west,Number(tile.split(',')[0])-.3);
+      global.fetch=async()=>new Response(null,{status:429,headers:{'retry-after':'120'}});
+      clock=start+3700000;const fallback=await handler(req);
+      assert.equal(fallback.status,200);assert.equal((await fallback.json()).generated,start);
+      clock=start+7200000;assert.equal((await handler(req)).status,502);
+    }
+  }finally{global.fetch=originalFetch;Date.now=originalNow;}
+});
