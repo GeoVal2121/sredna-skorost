@@ -54,6 +54,20 @@ q.reset();q.onFix(fix(0,{heading:90,speed:10}),null);
 assert.equal(q.state().anim.path,null,'stale route ignored when off route');
 const corner=[base,east(5),[42+30/111320,east(5)[1]]];
 near(q.along(corner,10).h,0);near(q.along([base,base,east(10)],0).h,90);
+// A new fix beyond a bend must not pull the marker diagonally across the corner.
+features=[road(corner)];q.reset();now=0;
+q.onFix(fix(0,{heading:90,speed:5}),null);
+now=500;
+q.onFix({...fix(5,{heading:0,speed:5}),lat:42+4/111320},null);
+for(let ms=0;ms<=400;ms+=16){
+  const pos=q.animPos(now+ms).p;
+  const offRoad=Math.min(Math.abs(pos[0]-42)*111320,core.dist(pos,[pos[0],east(5)[1]]));
+  assert(offRoad<0.1,'marker cuts across bend: '+offRoad);
+}
+ctx.SSApp.tracker=()=>({speedValid:true,speedEstimated:true,speed:36,active:null});
+q.reset();q.onFix(fix(0,{heading:90,speed:10}),null);
+q.onFix(fix(1,{speed:null}),null);
+assert.equal(q.state().anim.v,10,'continue smoothly with speed derived from fresh GPS positions');
 // Exercise the shared GPS ingress: rejected fixes must reach none of its consumers.
 const app=read('app.js'), gps={}, feeds=[];
 const ingress={lastFix:null,lastRecv:0,demoTimer:null,tracker:{last:null,feed:f=>{feeds.push(f);return[]},speed:0},

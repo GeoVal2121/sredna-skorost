@@ -410,7 +410,12 @@
     var t = Math.min(1, (now - anim.t0) / anim.dur), f = anim.from, g = anim.to, h1 = anim.h1;
     var dt = (now - anim.t0) / 1000 + anim.age;
     anim.dr = dt > 1.5;
-    if (anim.path && anim.v > 0.7) { var a = along(anim.path, anim.v * Math.min(dt, 1.5)); g = a.p; if (a.h != null) h1 = a.h; }
+    if (anim.path && anim.v > 0.7) {
+      var predicted = anim.v * Math.min(dt, 1.5);
+      var a = along(anim.path, anim.bridge != null ? (anim.bridge + predicted) * t : predicted);
+      if (anim.bridge != null) return { p: a.p, h: lerpAngle(anim.h0, a.h == null ? h1 : a.h, t), t: t };
+      g = a.p; if (a.h != null) h1 = a.h;
+    }
     else if (anim.v > 0.7) g = ahead(g, anim.vh, anim.v * Math.min(1.5, dt));
     return { p: [f[0] + (g[0] - f[0]) * t, f[1] + (g[1] - f[1]) * t], h: lerpAngle(anim.h0, h1, t), t: t };
   }
@@ -461,10 +466,16 @@
     var t = l ? Math.max(0, Math.min(1, ((p[1] * k - ax) * dx + (p[0] - ay) * dy) / l)) : 0, q = [ay + t * dy, (ax + t * dx) / k];
     return { q: q, t: t, d: SSCore.dist(p, q) };
   }
-  function roadSnap(p, h) {
+  function roadSnap(p, h, limit) {
     if (!ready || offline) return null;
     var c = map.project([p[1], p[0]]), best = null;
-    map.queryRenderedFeatures([[c.x - 30, c.y - 30], [c.x + 30, c.y + 30]]).forEach(function (f) {
+    // Include the GPS tolerance even when 30 screen pixels cover only a few metres.
+    var radius = 30;
+    for (var angle = 0; angle < 360; angle += 90) {
+      var edge = ahead(p, angle, limit || 20), pixel = map.project([edge[1], edge[0]]);
+      radius = Math.max(radius, Math.hypot(pixel.x - c.x, pixel.y - c.y));
+    }
+    map.queryRenderedFeatures([[c.x - radius, c.y - radius], [c.x + radius, c.y + radius]]).forEach(function (f) {
       if (f.sourceLayer !== "transportation" || !ROADS[f.properties["class"]]) return;
       var g = f.geometry, lines = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
       lines.forEach(function (ll) {
@@ -501,7 +512,9 @@
     updateHeading(fix);
     var hh = hasHeading ? heading : null, path = null;
     // A walking or stationary fix can legitimately be beside the road.
-    var canSnap = accurate && hasHeading && Number.isFinite(fix.speed) && fix.speed >= 2;
+    var tracker = App.tracker(), speed = fix.speed;
+    if (speed == null && tracker.speedValid && tracker.speedEstimated) speed = tracker.speed / 3.6;
+    var canSnap = accurate && hasHeading && Number.isFinite(speed) && speed >= 2;
     var snapLimit = Math.min(20, Math.max(5, fix.acc));
     if (snap && canSnap && SSCore.dist(raw, snap) <= snapLimit) {
       trimRoute(snap);
@@ -511,17 +524,38 @@
         snap = null; path = null;
       }
     } else snap = null;
-    var sn = !snap && canSnap ? roadSnap(raw, hh) : null;
+    var sn = !snap && canSnap ? roadSnap(raw, hh, snapLimit) : null;
     if (sn && SSCore.dist(raw, sn.pt) > snapLimit) sn = null;
     var p = snap || (sn ? sn.pt : raw);
     if (!path) path = forwardPath(sn, hh, false);
     var stopped = Number.isFinite(fix.speed) && fix.speed < 0.7;
     if (path && path.length > 1 && !stopped && along(path, 0).h != null) heading = along(path, 0).h;
-    if (!car) car = new maplibregl.Marker({ element: carEl, rotationAlignment: "map", pitchAlignment: "map" }).setLngLat([p[1], p[0]]).addTo(map);
+    if (!car) car = new maplibregl.Marker({ element: carEl, subpixelPositioning: true, rotationAlignment: "map", pitchAlignment: "map" }).setLngLat([p[1], p[0]]).addTo(map);
     var now = performance.now(), cur = anim.to ? animPos(now) : { p: p, h: heading };
     if (anim.to && SSCore.dist(cur.p, p) > 2000) cur = { p: p, h: heading }; // голям скок (демо, нов маршрут) — без анимация
+    // Join consecutive predictions along their shared road, including vertices inside a bend.
+    anim.bridge = null;
+    if (anim.to && anim.path && path && canSnap && now - anim.lastFix < 3000) {
+      var prefix = [], distance = 0, started = false;
+      for (var j = 1; j < anim.path.length; j++) {
+        var start = anim.path[j - 1], end = anim.path[j];
+        if (!started) {
+          var from = proj(cur.p, start, end);
+          if (from.d > 0.5) continue;
+          start = from.q; prefix.push(start); started = true;
+        }
+        var target = proj(path[0], start, end);
+        if (target.d < 0.5) {
+          anim.bridge = distance + SSCore.dist(start, path[0]);
+          path = prefix.concat(path); break;
+        }
+        distance += SSCore.dist(start, end);
+        if (distance > 150) break;
+        prefix.push(end);
+      }
+    }
     anim.from = cur.p; anim.h0 = cur.h; anim.to = p; anim.h1 = heading; anim.t0 = now;
-    anim.v = accurate && hasHeading && Number.isFinite(fix.speed) && !stopped ? fix.speed : 0; anim.vh = heading; anim.lastFix = now;
+    anim.v = accurate && hasHeading && Number.isFinite(speed) && !stopped ? speed : 0; anim.vh = heading; anim.lastFix = now;
     anim.age = fix.t ? Math.max(0, Math.min(1.5, (Date.now() - fix.t) / 1000)) : 0;
     anim.path = path; anim.uncertain = !accurate;
     if (!raf) raf = requestAnimationFrame(frame);
