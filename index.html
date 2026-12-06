@@ -13,7 +13,7 @@
 <link rel="icon" href="icon-gantry-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-gantry-180.png">
 <link rel="stylesheet" href="lib/maplibre-gl.css?v=ab1e70d59ec4">
-<link rel="stylesheet" href="weather.css?v=2026.12.05-6">
+<link rel="stylesheet" href="weather.css?v=2026.12.07-1">
 <style>
 :root{--bg:#eef1f4;--panel:#fffffff2;--line:#d8dee6;--tx:#1f2933;--mut:#5f6b7a;--ok:#188038;--warn:#e37400;--bad:#d93025;--acc:#1a73e8;
   --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
@@ -94,6 +94,17 @@ button:active{transform:scale(.97)}
 .maplibregl-ctrl-attrib{background:#fffc!important;color:#555;font-size:10px}
 .maplibregl-ctrl-attrib a{color:#333}
 .maplibregl-popup-content{background:#fff;color:var(--tx);border-radius:10px;font-size:13px;padding:10px 12px}
+.place-actions .maplibregl-popup-content{padding:0 12px;border:1px solid var(--line);box-shadow:0 3px 12px #0003}
+.place-actions button{width:100%;padding:0;border:0;border-radius:0;background:transparent;display:flex;align-items:center;gap:10px;min-height:44px;color:var(--tx);text-decoration:none;font:600 14px system-ui}
+.place-actions button+button{border-top:1px solid var(--line)}
+.place-actions button span{font-size:21px}
+#googleView{position:absolute;inset:0 0 calc(var(--sb) + 76px);z-index:1;background:var(--bg)}
+#googleMap,#googleStreet{position:absolute;inset:0}
+#googleBack{align-self:flex-start;background:var(--panel);color:var(--tx);min-height:44px}
+body.google-driving .side,body.google-driving #searchBtn,body.google-driving #installEntry,body.google-driving #streetWeather{display:none}
+button.place-pin{width:26px;height:30px;background:transparent;border:0;padding:0;cursor:pointer}
+.place-pin::before{content:"";position:absolute;inset:2px 3px 8px;background:#d93025;border:2px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 1px 3px #0004}
+.place-pin::after{content:"";position:absolute;top:9px;left:10px;width:6px;height:6px;border-radius:50%;background:white}
 .maplibregl-popup-close-button{color:#555;font-size:18px}
 .car{width:64px;height:64px;isolation:isolate}
 .car::before,#center::before{content:"";position:absolute;inset:2px;border-radius:50%;background:radial-gradient(circle,#b8e7ff99 0%,#7dccff66 38%,#7dccff00 72%);box-shadow:0 0 14px 3px #8bd5ff55;animation:location-glow 2.6s ease-in-out infinite;pointer-events:none;z-index:-1}
@@ -234,7 +245,9 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
 <div id="viewport">
 <div id="map"></div>
 
+<section id="googleView" hidden aria-label="Google изглед"><div id="googleMap"></div><div id="googleStreet" hidden></div></section>
 <div class="top">
+  <button id="googleBack" type="button" hidden>← Към картата</button>
   <div class="navb" id="navb" hidden>
     <div class="nrow"><div class="nico" id="navIco"></div><div class="ntx"><b id="navDist"></b><span id="navTxt"></span></div></div>
     <div class="neta"><span><b class="nleft" id="navLeft"></b><span id="navEta"></span></span><button id="endNav">Край</button></div>
@@ -386,24 +399,25 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
 <div class="toast" id="toast"></div>
 
 </div>
-<script defer src="install.js?v=2026.12.05-6"></script>
-<script defer src="viewport.js?v=2026.12.05-6"></script>
-<script defer src="towns.js?v=2026.12.05-6"></script>
-<script defer src="data.js?v=2026.12.05-6"></script>
-<script defer src="roadlim.js?v=2026.12.05-6"></script>
+<script defer src="install.js?v=2026.12.07-1"></script>
+<script defer src="viewport.js?v=2026.12.07-1"></script>
+<script defer src="towns.js?v=2026.12.07-1"></script>
+<script defer src="data.js?v=2026.12.07-1"></script>
+<script defer src="roadlim.js?v=2026.12.07-1"></script>
 <script defer src="eu-cameras.js"></script>
-<script defer src="cameras.js?v=2026.12.05-6"></script>
-<script defer src="geometry.js?v=2026.12.05-6"></script>
-<script defer src="direction-geometry.js?v=2026.12.05-6"></script>
+<script defer src="cameras.js?v=2026.12.07-1"></script>
+<script defer src="geometry.js?v=2026.12.07-1"></script>
+<script defer src="direction-geometry.js?v=2026.12.07-1"></script>
 <script defer src="eu-tracks.js"></script>
-<script defer src="core.js?v=2026.12.05-6"></script>
-<script defer src="app.js?v=2026.12.05-6"></script>
+<script defer src="core.js?v=2026.12.07-1"></script>
+<script defer src="app.js?v=2026.12.07-1"></script>
 <script defer src="lib/maplibre-gl.js?v=45a9b07a9189"></script>
 <script defer src="feed-areas.js"></script>
-<script defer src="weather-zones.js?v=2026.12.05-6"></script>
-<script defer src="weather.js?v=2026.12.05-6"></script>
-<script defer src="map.js?v=2026.12.05-6"></script>
-<script defer src="navcore.js?v=2026.12.05-6"></script>
-<script defer src="nav.js?v=2026.12.05-6"></script>
+<script defer src="weather-zones.js?v=2026.12.07-1"></script>
+<script defer src="weather.js?v=2026.12.07-1"></script>
+<script defer src="google-driving.js?v=2026.12.07-1"></script>
+<script defer src="map.js?v=2026.12.07-1"></script>
+<script defer src="navcore.js?v=2026.12.07-1"></script>
+<script defer src="nav.js?v=2026.12.07-1"></script>
 </body>
 </html>

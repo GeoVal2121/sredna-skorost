@@ -337,8 +337,37 @@
   }
   function longPress(xy) {
     if (!window.SSNav) return;
-    var ll = map.unproject(xy); if (navigator.vibrate) try { navigator.vibrate(30); } catch (e) { }
-    SSNav.onLongPress([ll.lat, ll.lng]);
+    clearTimeout(pressT);
+    if (infoPopup) infoPopup.remove();
+    setFollow(false); map.stop();
+    var ll = map.unproject(xy);
+    var pin = document.createElement("button"), menu = document.createElement("div");
+    pin.type = "button"; pin.className = "place-pin"; pin.title = "Маршрут дотук";
+    pin.setAttribute("aria-label", pin.title);
+    var marker = new maplibregl.Marker({element:pin, anchor:"bottom"}).setLngLat(ll).addTo(map);
+    [["Google Maps", "⌖", "view"], ["Виж улицата", "▧", "streetview"]].forEach(function(item){
+      var button=document.createElement("button"), icon=document.createElement("span");
+      button.type="button";icon.textContent=item[1];icon.setAttribute("aria-hidden","true");button.append(icon,item[0]);menu.append(button);
+      button.onclick=function(){
+        popup.remove();
+        var last=App.tracker().last;
+        var current=last && (SSNav.active() || Date.now()-last.t<=5000) && last.acc<=30 ? last.p : [ll.lat,ll.lng];
+        SSGoogle.open(item[2],current,hasHeading?heading:0,routeLine);
+
+      };
+    });
+    var popup = new maplibregl.Popup({className:"place-actions",offset:30,closeButton:false,closeOnClick:false})
+      .setLngLat(ll).setDOMContent(menu).addTo(map);
+    infoPopup = popup;
+    function outside(e){if(!menu.contains(e.target) && !pin.contains(e.target)) popup.remove();}
+    function escape(e){if(e.key==="Escape") popup.remove();}
+    document.addEventListener("pointerdown",outside,true); document.addEventListener("keydown",escape);
+    popup.on("close",function(){
+      marker.remove();document.removeEventListener("pointerdown",outside,true);document.removeEventListener("keydown",escape);
+      if(infoPopup===popup) infoPopup=null;
+    });
+    pin.addEventListener("touchstart",function(e){e.stopPropagation();},{passive:true});
+    pin.onclick=function(e){e.stopPropagation();popup.remove();SSNav.onLongPress([ll.lat,ll.lng]);};
   }
   // показва се само оставащият път: от текущата позиция до края
   var routeFrom = 0, routeHead = null;
@@ -558,6 +587,7 @@
     anim.v = accurate && hasHeading && Number.isFinite(speed) && !stopped ? speed : 0; anim.vh = heading; anim.lastFix = now;
     anim.age = fix.t ? Math.max(0, Math.min(1.5, (Date.now() - fix.t) / 1000)) : 0;
     anim.path = path; anim.uncertain = !accurate;
+    if (accurate && window.SSGoogle && SSGoogle.active()) SSGoogle.move(p,hasHeading?heading:0);
     if (!raf) raf = requestAnimationFrame(frame);
     if (ready) {
       var st = App.tracker().active, id = st ? st.sec.id : null;
@@ -603,6 +633,7 @@
   }
 
   function setRoute(line, fit) {
+    if (window.SSGoogle && SSGoogle.active()) SSGoogle.route(line);
     routeLine = line; routeFrom = 0; routeHead = null; if (ready) map.getSource("route").setData(routeGeo());
     if (line && fit && map) {
       var b = new maplibregl.LngLatBounds(); line.forEach(function (q) { b.extend([q[1], q[0]]); });
