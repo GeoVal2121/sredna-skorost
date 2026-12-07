@@ -1,6 +1,6 @@
 // Ограничение на скоростта на пътя, по който се движите.
 // Данни: lim/*.json – ограниченията от OpenStreetMap за България, свалени предварително (плочки 0,5°).
-// Без данни: магистрала 140; малка улица в населено място (по картата) 50; иначе без знак.
+// Без данни: магистрала 140; обикновен път в/извън населено място 50/90; иначе без знак.
 (function (root) {
   function dist(a, b) {
     var k = Math.cos((a[0] + b[0]) * Math.PI / 360), dy = (b[0] - a[0]) * 111320, dx = (b[1] - a[1]) * 111320 * k;
@@ -24,7 +24,7 @@
   function way(r) { return { f: r[0] || (r[2] & 2 ? 140 : 0), b: r[1] || (r[2] & 2 ? 140 : 0), one: !!(r[2] & 1), g: decode(r[3]) }; }
 
   // най-близкият път до 25 м; посоката на движение избира между близки пътища и посоката на пътя
-  function match(ways, p, heading) {
+  function match(ways, p, heading, generalLimit) {
     var best = null, bs = Infinity;
     ways.forEach(function (w) {
       for (var i = 1; i < w.g.length; i++) {
@@ -39,8 +39,9 @@
         if (d + pen < bs) { bs = d + pen; best = { w: w, fwd: fwd }; }
       }
     });
-    if (!best) return null;
-    return (best.fwd ? best.w.f : best.w.b) || null;
+    if (!best) return undefined;
+    if (heading == null && !best.w.one && best.w.f !== best.w.b) return null;
+    return (best.fwd ? best.w.f : best.w.b) || (generalLimit && best.w.roadClass ? generalLimit(best.w.roadClass) : null);
   }
 
   // плочката под позицията (и съседната, ако сте на по-малко от ~5 км от ръба) се зарежда при нужда и остава в паметта
@@ -68,16 +69,16 @@
   }
   var regionalTiles = new Map();
   function regionalWays(p, onReady) {
-    if (p[0]<30 || p[0]>=87 || p[1]<-36 || p[1]>=78) return [];
+    if (p[0]<30 || p[0]>=87 || p[1]<-36 || p[1]>=78) return null;
     var key=Math.floor(p[0]*20)+','+Math.floor(p[1]*20), cached=regionalTiles.get(key);
-    if (cached && (cached.ways || Date.now()<cached.retry)) return cached.ways || [];
+    if (cached && (cached.ways || Date.now()<cached.retry)) return cached.ways || null;
     if (regionalTiles.size>=24) regionalTiles.delete(regionalTiles.keys().next().value);
     regionalTiles.set(key,{retry:Date.now()+60000});
     fetch('/.netlify/functions/europe-road-limits?tile='+key,{signal:AbortSignal.timeout(20000)})
       .then(function(r){if(!r.ok)throw Error();return r.json();})
       .then(function(ways){if(Array.isArray(ways)){regionalTiles.set(key,{ways:ways});if(onReady)onReady();}})
       .catch(function(){});
-    return [];
+    return null;
   }
   function waysAt(p) {
     var keys = {}, ways = [];
@@ -92,11 +93,25 @@
   function feed(p, heading, kmh, roadAt, onReady) {
     var bg = root.SSWeather && root.SSWeather.countryAt(p[1],p[0]) === 'bulgaria';
     if (bg) ensure(p, onReady);
-    var v = match(bg ? waysAt(p) : regionalWays(p,onReady), p, kmh > 7 ? heading : null);
-    if (!v && bg && roadAt) {
-      var r = roadAt(p);
-      if (r && r.cls === "motorway") v = 140;
-      else if (r && r.cls === "minor" && r.urban) v = 50;
+    var regional = regionalWays(p,onReady);
+    var bearing = kmh > 7 ? heading : null;
+    function generalLimit(cls) {
+      if (!bg) return null;
+      if (cls === "motorway") return 140;
+      var r = roadAt && roadAt(p);
+      if (!r) return null;
+      cls = cls || r.cls;
+      if (cls === "motorway") return 140;
+      if (/^(primary|secondary|tertiary|minor|residential|unclassified)$/.test(cls)) {
+        if (r.settlement === true) return 50;
+        if (r.settlement === false) return 90;
+      }
+      return null;
+    }
+    var v = regional ? match(regional,p,bearing,generalLimit) : undefined;
+    if (bg && regional === null) {
+      v = match(waysAt(p),p,bearing);
+      if (v === undefined) v = generalLimit(null);
     }
     v = v || null;
     if (shown === null && v !== null) { shown = v; candN = 0; return shown; }

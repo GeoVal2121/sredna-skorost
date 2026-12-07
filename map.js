@@ -303,7 +303,7 @@
       var p = e.features[0].properties;
       var title = p.role === "device" ? "Камера за средна скорост" : p.role === "from" ? "Начало на отсечка" :
         p.role === "to" ? "Край на отсечка" : "Отсечка за средна скорост";
-      showInfo(e, title, p.country === "Unassigned" ? "" : p.country, "По данни от OpenStreetMap");
+      showInfo(e, title, p.country === "Unassigned" ? "" : p.country, (p.limitKmh ? p.limitKmh + " км/ч · " : "") + "По данни от OpenStreetMap");
     });
     map.on("dragstart", function () { setFollow(false); });
     map.on("zoomstart", function (e) { if (e.originalEvent) userZoomUntil = Date.now() + 20000; });

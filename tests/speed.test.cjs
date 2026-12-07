@@ -14,3 +14,71 @@ tracker.last.t=Date.now();vm.runInContext(line,context);assert.equal(display.tex
 tracker.last.t=Date.now()-4000;vm.runInContext(line,context);assert.equal(display.textContent,'–');
 tracker.last.t=Date.now();tracker.speed=36;tracker.speedEstimated=true;vm.runInContext(line,context);assert.equal(display.textContent,'≈36');
 console.log('PASS native speed has no smoothing lag including zero; estimated speed bounded to recent accurate fixes; gap/poor/missing speed and stale display handled');
+
+// Current speed and the section average have independent indicators.
+const elements=new Map();
+function element(id){
+  if(!elements.has(id)){
+    const classes=new Set();
+    elements.set(id,{style:{},classes,classList:{toggle:(k,on)=>on?classes.add(k):classes.delete(k)}});
+  }
+  return elements.get(id);
+}
+let limit=null;
+const section={status:'over',sec:{limit:106,L:20,fromKey:'a',toKey:'a'},avg:111,remaining:8};
+const field={tracker:{speed:131,speedValid:true,last:{t:Date.now()},active:{},cands:[],activeState:()=>section},
+  demoTimer:null,$:element,r0:Math.round,model:{points:{a:{src:'osm'}}},cfg:{roadLim:true},
+  window:{SSRoadLim:true},SSRoadLim:{feed:()=>limit},fmtMin:()=>'6:37'};
+vm.createContext(field);
+vm.runInContext(source.slice(source.indexOf('  function render(t)'),source.indexOf('  function renderList()'))+
+  source.slice(source.indexOf('  function roadLimit('),source.indexOf('  // ---------- позиция')),field);
+for(limit of [140,100,null]){
+  field.render(Date.now());field.roadLimit({t:Date.now()},true);
+  assert.deepEqual([...element('spdBox').classes],limit===100?['limover']:[]);
+  assert.equal(element('aAvg').textContent,111);assert.equal(element('act').className,'card over');
+}
+
+const churek=C.buildModel(require('../data.js')).sections.filter(s=>
+  [s.from,s.to].includes('Чурек') && [s.from,s.to].includes('Горни Богров'));
+assert.equal(churek.length,2);
+for(const sec of churek){
+  assert.equal(sec.limit,140);
+  tracker.active={sec,t0:0,odo0:0};
+  tracker.odo=111000/60;
+  const state=tracker.activeState(60000);
+  assert.equal(Math.round(state.avg),111);
+  assert.equal(state.status,'ok');
+  assert(state.rec>111 && state.rec<=140);
+}
+const restore=source.slice(source.indexOf('  var last = store.get("last"'),source.indexOf('  if (/demo/.test'));
+for(const [saved,expected] of [[{limit:106},'card result'],[{over:true},'card result over']]){
+  const result={};
+  vm.runInNewContext(restore,{$:()=>result,r0:Math.round,store:{get:()=>({...saved,avg:111,t:Date.now()})}});
+  assert.equal(result.className,expected);
+}
+console.log('PASS Churek average and old saved limit after reload');
+const words=[];
+Object.assign(field,{rlOver:0,rlSaid:0,rlSaidLim:null,beep:()=>{},say:text=>words.push(text)});
+section.sec.limit=140;
+section.status='ok';
+for(limit of [140,90]){
+  words.length=0;
+  field.render(Date.now());
+  for(let i=0;i<2;i++)field.roadLimit({t:Date.now()},false);
+  assert.equal(element('spdBox').classes.has('limover'),limit===90);
+  assert.equal(element('act').className,'card');
+  assert.match(element('aLim').textContent,/140/);
+  assert.equal(words.length,limit===90?1:0);
+  if(words.length)assert.match(words[0],/90/);
+}
+vm.runInContext(source.slice(source.indexOf('  function onEvent'),source.indexOf('  function onCam')),field);
+words.length=0;
+field.onEvent({type:'over',sec:section.sec,avg:145,rec:113});
+assert.match(words[0],/лимит за средната скорост 140/);
+assert.match(words[0],/Препоръчителна средна скорост до края 113/);
+section.sec.limit=null;
+field.render(Date.now());
+assert(element('aLim').hidden && element('aRecCell').hidden);
+words.length=0;
+field.onEvent({type:'enter',sec:section.sec});
+assert.doesNotMatch(words[0],/лимит|ограничение|препоръчителна/i);

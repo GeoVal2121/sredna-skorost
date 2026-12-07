@@ -5,6 +5,7 @@ Country boundaries are Natural Earth 1:50m (public domain), used for coverage re
 """
 import json
 import sys
+from osm_speed import mapped_limit
 from collections import Counter
 from pathlib import Path
 
@@ -60,6 +61,9 @@ for el in data["elements"]:
         continue
     coverage[name] += 1
     props = {"country":name,"osm":el["type"]+"/"+str(el["id"])}
+    speed = mapped_limit(tags)
+    if speed is not None:
+        props["limitKmh"] = speed
     if lines:
         features.append({"type":"Feature","properties":props,
                          "geometry":{"type":"MultiLineString","coordinates":lines}})

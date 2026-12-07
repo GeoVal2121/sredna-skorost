@@ -33,7 +33,16 @@ test('road tiles preserve mph and variable limits and reject off-grid requests',
   try {
     global.fetch=async()=>Response.json({elements:[{geometry:[{lat:51.5,lon:-.12},{lat:51.51,lon:-.12}],tags:{'maxspeed':'30 mph'}},{geometry:[{lat:51.5,lon:-.12},{lat:51.51,lon:-.12}],tags:{maxspeed:'50','maxspeed:conditional':'30 @ rain'}}]});
     const rows=await (await handler(req('?tile=1030,-3'))).json();
-    assert.equal(rows.length,1);assert.equal(rows[0].f,48.28);
+    assert.equal(rows.length,2);assert.equal(rows[0].f,48.28);assert.equal(rows[1].f,null);
+    const cases=[
+      [{'zone:maxspeed':'DE:30'},30,30],
+      [{maxspeed:'90','maxspeed:motorcar:forward':'60'},60,90],
+      [{maxspeed:'signals'},null,null],
+      [{maxspeed:'80','maxspeed:forward:conditional':'50 @ wet'},null,80]
+    ];
+    global.fetch=async()=>Response.json({elements:cases.map(([tags])=>({tags,geometry:[{lat:51,lon:1},{lat:51,lon:1.01}]}))});
+    const limits=await (await handler(req('?tile=1030,-3'))).json();
+    assert.deepEqual(limits.map(w=>[w.f,w.b]),cases.map(c=>c.slice(1)));
   } finally {global.fetch=orig;}
 });
 

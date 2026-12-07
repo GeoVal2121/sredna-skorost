@@ -2,5 +2,8 @@
   "dependencies": {
     "geotiff": "3.0.5",
     "proj4": "2.19.10"
+  },
+  "scripts": {
+    "check:limits": "python audit/check-section-limits.py && node --test tests/*.test.cjs"
   }
 }

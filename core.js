@@ -39,9 +39,9 @@
       if (r[9] != null) i = r[9];
       var road = r[0], a = road + ":" + r[1], b = road + ":" + r[3], L = sectionLength(r);
       points[a].km = r[2]; points[b].km = r[4];
-      var base = { road: road, roadName: data.roads[road], L: L, limit: r[5] };
-      if (r[6] !== "-") sections.push(Object.assign({ id: i + "f", from: r[1], to: r[3], fromKey: a, toKey: b, upcoming: r[6] === "u" }, base));
-      if (r[7] !== "-") sections.push(Object.assign({ id: i + "r", from: r[3], to: r[1], fromKey: b, toKey: a, upcoming: r[7] === "u" }, base));
+      var base = { road: road, roadName: data.roads[road], L: L };
+      if (r[6] !== "-") sections.push(Object.assign({ id: i + "f", from: r[1], to: r[3], fromKey: a, toKey: b, limit: Array.isArray(r[5]) ? r[5][0] : r[5], upcoming: r[6] === "u" }, base));
+      if (r[7] !== "-") sections.push(Object.assign({ id: i + "r", from: r[3], to: r[1], fromKey: b, toKey: a, limit: Array.isArray(r[5]) ? r[5][1] : r[5], upcoming: r[7] === "u" }, base));
     });
     return { points: points, sections: sections };
   }

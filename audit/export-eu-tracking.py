@@ -1,19 +1,15 @@
 """Export directed average-speed sections whose OSM ways connect both gates."""
 import json
 import math
-import re
+from osm_speed import mapped_limit
 import sys
 from collections import defaultdict
 from pathlib import Path
 
 
 def section(el):
-    tags = el["tags"]
-    speed = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(mph|km/h)?", tags.get("maxspeed", ""))
-    if not speed or any(k.startswith("maxspeed:") for k in tags):
-        return
-    limit = float(speed[1]) * (1.609344 if speed[2] == "mph" else 1)
-    if not 0 < limit <= 160:
+    limit = mapped_limit(el["tags"])
+    if limit is None:
         return
     members = el["members"]
     gates = [[(m["lat"], m["lon"]) for m in members if m["role"] == role and m["type"] == "node"] for role in ("from", "to")]
