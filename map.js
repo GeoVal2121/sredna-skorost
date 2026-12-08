@@ -156,7 +156,7 @@
     try {
       map = new maplibregl.Map({
         container: "map", style: styleUrl(App.isDark()),
-        center: [25.4, 42.7], zoom: 6.2, attributionControl: { compact: true }, maxPitch: 60
+        center: [25.4, 42.7], zoom: 6.2, attributionControl: false, maxPitch: 60
       });
     } catch (e) { App.toast("Картата не се поддържа от този браузър."); return; }
     if (window.ResizeObserver) new ResizeObserver(function () { map.resize(); }).observe($("map"));
