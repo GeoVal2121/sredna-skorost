@@ -348,6 +348,13 @@
 
   }
   var riskMarkers=[],riskData,riskTime,riskFeatures,riskRenderedSource,riskRenderedFeatures,riskRenderedView;
+  api.drivingRisks = function(point, selectedHour) {
+    if (!active || riskTime !== selectedHour || riskData !== data || !riskRenderedFeatures) return [];
+    return riskRenderedFeatures.features.filter(function(f){
+      var b = f.properties.bbox;
+      return (!b || (point[0]>=b[0] && point[0]<=b[2] && point[1]>=b[1] && point[1]<=b[3])) && contains(f.geometry,point);
+    });
+  };
   function drawRisks(h){
     if(!map.getStyle())return;
     if(active&&h>=0&&(riskData!==data||riskTime!==time)){riskFeatures=riskZones(data,h,localAreas(),evidence);riskData=data;riskTime=time;}

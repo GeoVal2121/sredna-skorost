@@ -61,6 +61,27 @@
         return "Завийте " + (MOD[mod] || "") + on;
     }
   }
+  function englishInstruction(st) {
+    var m = st.maneuver, mod = m.modifier || "", name = road(st);
+    var onto = name ? " onto " + name : "";
+    var side = mod.includes("left") ? "left" : mod.includes("right") ? "right" : "straight";
+    var toward = st.destinations ? " toward " + st.destinations.split(",")[0].replace(/^[^:]*:\s*/, "") : "";
+    var turn = mod === "uturn" ? "make a U-turn" : mod === "straight" ? "continue straight" :
+      mod.startsWith("slight") ? "bear " + side : mod.startsWith("sharp") ? "turn sharply " + side : mod ? "turn " + side : "continue";
+    switch (m.type) {
+      case "depart": return "start driving" + onto;
+      case "arrive": return "arrive at your destination";
+      case "roundabout": case "rotary": return "at the roundabout, take " + (m.exit ? "exit " + m.exit : "the exit") + onto;
+      case "roundabout turn": return "at the roundabout, " + turn + onto;
+      case "exit rotary": case "exit roundabout": return "leave the roundabout" + onto;
+      case "fork": return "keep " + side + toward + onto;
+      case "merge": return "merge " + side + onto;
+      case "on ramp": return "take the ramp" + onto + toward;
+      case "off ramp": return "take the exit on the " + (side === "left" ? "left" : "right") + (toward || onto);
+      case "end of road": return "at the end of the road, " + turn + onto;
+      default: return turn + onto;
+    }
+  }
   // кои стъпки да се съобщават (без „продължете“ по същия път)
   function important(st) {
     var t = st.maneuver.type, mod = st.maneuver.modifier;
@@ -78,7 +99,7 @@
         var loc = [st.maneuver.location[1], st.maneuver.location[0]];
         var pr = project(line, c, loc, hint, Math.min(line.length, hint + 4000));
         hint = Math.max(1, pr.i);
-        steps.push({ d: pr.d, text: instruction(st), type: st.maneuver.type, mod: st.maneuver.modifier, exit: st.maneuver.exit,
+        steps.push({ d: pr.d, text: instruction(st), english: englishInstruction(st), type: st.maneuver.type, mod: st.maneuver.modifier, exit: st.maneuver.exit,
           important: important(st), duration: st.duration, distance: st.distance, loc: loc });
       });
     });
@@ -110,7 +131,12 @@
     if (m >= 100) return Math.round(m / 50) * 50 + " м";
     return Math.max(10, Math.round(m / 10) * 10) + " м";
   }
-  function distSpeech(m) {
+  function distSpeech(m, english) {
+    if (english) {
+      if (m < 950) return (m >= 100 ? Math.round(m/50)*50 : Math.round(m/10)*10) + " meters";
+      var km = m >= 10000 ? Math.round(m/1000) : Math.round(m/100)/10;
+      return km + (km === 1 ? " kilometer" : " kilometers");
+    }
     if (m >= 950) { var k = Math.round(m / 100) / 10; return k === 1 ? "1 километър" : String(k >= 10 ? Math.round(k) : k).replace(".", ",") + " километра"; }
     return (m >= 100 ? Math.round(m / 50) * 50 : Math.round(m / 10) * 10) + " метра";
   }

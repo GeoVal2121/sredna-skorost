@@ -170,13 +170,13 @@
     SSMap.setRoute(route.line, false); SSMap.follow();
     var first = route.steps.filter(function (s) { return s.important; })[0];
     if (first) said[route.steps.indexOf(first)] = { cont: 1 };
-    App.say("Тръгваме. " + durSpeech(route.duration) + " до " + dest.name + ".", true);
-    if (first) App.say("След " + NC.distSpeech(first.d) + " " + first.text.charAt(0).toLowerCase() + first.text.slice(1) + ".");
+    App.say("Тръгваме. " + durSpeech(route.duration) + " до " + dest.name + ".", true, "Starting navigation. " + Math.max(1,Math.round(route.duration/60)) + " minutes to " + dest.name + ".");
+    if (first) App.say("След " + NC.distSpeech(first.d) + " " + first.text.charAt(0).toLowerCase() + first.text.slice(1) + ".", false, "In " + NC.distSpeech(first.d,true) + ", " + first.english + ".");
     update(null);
   }
   function reroute(p) {
     if (routing) return; routing = true; lastReroute = Date.now();
-    App.say("Преизчислявам маршрута.", true);
+    App.say("Преизчислявам маршрута.", true, "Recalculating the route.");
     fetchRoute(p, dest.p).then(function (r) { route = r; lastIdx = 0; said = {}; offCount = 0; SSMap.setRoute(r.line, false); })
       .catch(function () { App.toast("Няма връзка за нов маршрут."); })
       .then(function () { routing = false; });
@@ -192,7 +192,7 @@
     if (pr.off > 60 && acc < 40) offCount++; else if (pr.off < 35) offCount = 0;
     if (offCount >= 3 && Date.now() - lastReroute > 12000) { reroute(p); return null; }
     if (pr.remaining < 30 || (pr.next && pr.next.type === "arrive" && pr.toNext < 30)) {
-      App.say("Пристигнахте. " + dest.name + ".", true); cancel(); return null;
+      App.say("Пристигнахте. " + dest.name + ".", true, "You have arrived at " + dest.name + "."); cancel(); return null;
     }
     // гласови указания: далечно и близко
     var n = pr.next;
@@ -202,14 +202,14 @@
       var k = n.idx, s = said[k] || (said[k] = {});
       var early = speed > 90 ? 2000 : speed > 50 ? 1000 : 400, prep = speed > 90 ? 800 : speed > 50 ? 400 : 150, now = speed > 90 ? 350 : speed > 50 ? 150 : 40;
       if (n.type === "arrive") {
-        if (!s.prep && pr.toNext < prep && pr.toNext > 60) { s.prep = 1; App.say("След " + NC.distSpeech(pr.toNext) + " ще пристигнете."); }
+        if (!s.prep && pr.toNext < prep && pr.toNext > 60) { s.prep = 1; App.say("След " + NC.distSpeech(pr.toNext) + " ще пристигнете.", false, "In " + NC.distSpeech(pr.toNext,true) + ", you will arrive at your destination."); }
       } else {
         if (!s.cont && !s.early && pr.toNext > early * 1.5 && pr.toNext > 3000 && n.idx > 0) {
-          s.cont = 1; App.say("Продължете " + NC.distSpeech(pr.toNext) + " до следващия завой.");
+          s.cont = 1; App.say("Продължете " + NC.distSpeech(pr.toNext) + " до следващия завой.", false, "Continue for " + NC.distSpeech(pr.toNext,true) + " until the next turn.");
         }
-        if (!s.early && pr.toNext < early && pr.toNext > prep * 1.3) { s.early = 1; App.say("След " + NC.distSpeech(pr.toNext) + " " + lc(n.text) + "."); }
-        if (!s.prep && pr.toNext < prep && pr.toNext > now * 1.3) { s.prep = s.early = 1; App.say("След " + NC.distSpeech(pr.toNext) + " " + lc(n.text) + "."); }
-        if (!s.now && pr.toNext <= now) { s.now = s.prep = s.early = 1; App.say("Сега " + lc(n.text) + ".", true); }
+        if (!s.early && pr.toNext < early && pr.toNext > prep * 1.3) { s.early = 1; App.say("След " + NC.distSpeech(pr.toNext) + " " + lc(n.text) + ".", false, "In " + NC.distSpeech(pr.toNext,true) + ", " + n.english + "."); }
+        if (!s.prep && pr.toNext < prep && pr.toNext > now * 1.3) { s.prep = s.early = 1; App.say("След " + NC.distSpeech(pr.toNext) + " " + lc(n.text) + ".", false, "In " + NC.distSpeech(pr.toNext,true) + ", " + n.english + "."); }
+        if (!s.now && pr.toNext <= now) { s.now = s.prep = s.early = 1; App.say("Сега " + lc(n.text) + ".", true, "Now " + n.english + "."); }
       }
     }
     lastPr = pr; update(pr);
@@ -266,7 +266,7 @@
   $("fGo").onclick = findAddress;
   $("goNav").onclick = start;
   $("cancelNav").onclick = cancel;
-  $("endNav").onclick = function () { cancel(); App.say("Навигацията е спряна."); };
+  $("endNav").onclick = function () { cancel(); App.say("Навигацията е спряна.", false, "Navigation stopped."); };
   $("saveHome").onclick = function () { savePlace("home"); };
   $("saveWork").onclick = function () { savePlace("work"); };
 

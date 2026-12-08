@@ -4,6 +4,7 @@
   var CAP = 'urn:oasis:names:tc:emergency:cap:1.2', ATOM = 'http://www.w3.org/2005/Atom';
   var ENDPOINT = '/.netlify/functions/weather-warnings';
   var types = {1:'Силен вятър',2:'Сняг / поледица',3:'Гръмотевици',4:'Мъгла',5:'Горещини',6:'Ниски температури',7:'Крайбрежна опасност',8:'Пожарна опасност',9:'Лавини',10:'Обилен дъжд',12:'Наводнение',13:'Дъжд и наводнение',14:'Морска опасност',15:'Суша'};
+  var englishTypes = {1:"Strong winds",2:"Snow or ice",3:"Thunderstorms",4:"Fog",5:"Extreme heat",6:"Low temperatures",7:"Coastal hazard",8:"Fire danger",9:"Avalanche danger",10:"Heavy rain",12:"Flooding",13:"Rain and flooding",14:"Marine hazard",15:"Drought"};
   var colors = {2:'#d9a300',3:'#ec7900',4:'#d93025'};
   function hour(t) { return Math.floor(t / 3600000) * 3600000; }
   function tileURL(layer, t) {
@@ -66,6 +67,7 @@
       if (!colors[level] || !Number.isFinite(start) || !Number.isFinite(end) || start >= end) throw new Error('Invalid warning interval');
       nodes(info,CAP,'area').forEach(function (area) {
         var properties = {id:id, area:text(area,'areaDesc'), level:level, color:colors[level], start:start, end:end,
+          english:englishTypes[parameter(info,'awareness_type')] || (text(info,'language').startsWith('en') ? text(info,'event') : 'Severe weather'),
           title:types[parameter(info,'awareness_type')] || text(info,'event'), description:text(info,'description'), instruction:text(info,'instruction')};
         var polygons = nodes(area,CAP,'polygon'), geometries = [];
         if (polygons.length) geometries = [{type:'MultiPolygon',coordinates:polygons.map(function (p) { return [polygon(p.textContent)]; })}];
@@ -183,9 +185,29 @@
       el.setAttribute('aria-hidden',String(!fits));
     });
   }
+  var drivingWarnings = [], spokenWarnings = new Map(), lastDrivingCheck = 0;
+  api.announceAt = function(point) {
+    var now = Date.now();
+    if (!enabled || document.hidden || !root.SSApp.cfg.voice || selected !== hour(now) || now-lastDrivingCheck < 5000) return;
+    lastDrivingCheck=now;
+    for (var [key,end] of spokenWarnings) if (end <= now) spokenWarnings.delete(key);
+    root.SSWeatherZones.drivingRisks(point,selected).forEach(function(f){
+      var ice=f.properties.kind==="ice", key="risk:"+f.properties.kind;
+      if (spokenWarnings.has(key)) return;
+      spokenWarnings.set(key,selected+3600000);
+      root.SSApp.say(ice?"Риск от заледяване.":"Възможна мъгла.",false,ice?"Caution. Risk of ice on the road.":"Caution. Possible fog.");
+    });
+    if (now-fetched >= 900000) return;
+    drivingWarnings.forEach(function(f){
+      var p=f.properties, key=warningDisplayKey(p);
+      if (p.start>now || p.end<=now || spokenWarnings.has(key) || !root.SSWeatherZones.contains(f.geometry,point)) return;
+      spokenWarnings.set(key,p.end);
+      root.SSApp.say("Внимание. "+p.title+".",false,"Caution. "+p.english+".");
+    });
+  };
   function updateWarnings() {
     if (!map || !map.getSource('weather-warnings')) return;
-    var data=sourceData();map.getSource('weather-warnings').setData(data);
+    var data=sourceData();drivingWarnings=data.features;map.getSource('weather-warnings').setData(data);
     var previous=new Map(warningMarkers.map(function(m){return [m.warningKey,m];}));warningMarkers=[];
     if(enabled){var labeled=new Map();data.features.forEach(function(f){
       var p=f.properties,key=warningDisplayKey(p),existing=labeled.get(key);

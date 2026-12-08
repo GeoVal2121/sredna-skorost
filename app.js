@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.08-1";
+  var APP_VERSION = "2026.12.08-2";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -46,7 +46,8 @@
     // iOS/Android пускат гласа само ако първото изговаряне е при докосване
     try { if (!primed && window.speechSynthesis) { primed = true; var u = new SpeechSynthesisUtterance(" "); u.volume = 0; u.lang = "bg-BG"; speechSynthesis.speak(u); } } catch (e) { }
     loadVoices();
-    if (useBuiltin() && window.SSTTS) SSTTS.preload().catch(function () { });
+    var en = englishVoice();
+    if (!en && useBuiltin() && window.SSTTS) SSTTS.preload().catch(function () { });
   }
   // ---------- гласове ----------
   // „builtin“ = вграденият български глас; използва се и когато телефонът няма български глас
@@ -59,13 +60,17 @@
     var sel = $("voiceSel"); if (!sel) return;
     var bg = voices.filter(function (v) { return /^bg/i.test(v.lang); }), others = voices.filter(function (v) { return !/^bg/i.test(v.lang); });
     sel.innerHTML = (window.SSTTS ? "<option value='builtin'>Вграден български глас</option>" : bg.length ? "" : "<option value=''>Няма български глас</option>") +
-      bg.concat(others.slice(0, 40)).map(function (v) { return "<option value='" + v.name.replace(/'/g, "&#39;") + "'>" + v.name + " (" + v.lang + ")</option>"; }).join("");
-    var cur = pickVoice(); sel.value = useBuiltin() ? "builtin" : cur ? cur.name : "";
-    $("voiceNote").hidden = bg.length > 0;
+      "<option value='english'>English · английски глас</option>" + bg.concat(others).map(function (v) { return "<option value='" + v.name.replace(/'/g, "&#39;") + "'>" + v.name + " (" + v.lang + ")</option>"; }).join("");
+    var cur = pickVoice(); sel.value = cfg.voiceName === "english" ? "english" : useBuiltin() ? "builtin" : cur ? cur.name : "";
+    $("voiceNote").hidden = bg.length > 0 || englishVoice();
   }
   function pickVoice() {
     var bg = voices.filter(function (v) { return /^bg/i.test(v.lang); });
     var chosen = cfg.voiceName && cfg.voiceName !== "builtin" && voices.filter(function (v) { return v.name === cfg.voiceName; })[0];
+    if (cfg.voiceName === "english" || (!chosen && /^en\b/i.test(cfg.voiceLang || ""))) {
+      var english = voices.filter(function(v){ return /^en\b/i.test(v.lang); });
+      return english.find(function(v){ return /zira/i.test(v.name); }) || english[0] || null;
+    }
     return chosen || bg.filter(function (v) { return v.localService; })[0] || bg[0] || null;
   }
   if (window.speechSynthesis) try { speechSynthesis.onvoiceschanged = loadVoices; } catch (e) { }
@@ -78,10 +83,15 @@
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2); o.start(t); o.stop(t + 0.22);
     }
   }
-  function say(text, urgent) {
+  function englishVoice() {
+    var v = pickVoice();
+    return cfg.voiceName !== "builtin" && (cfg.voiceName === "english" || /^en\b/i.test(v ? v.lang : cfg.voiceLang || ""));
+  }
+  function say(text, urgent, english) {
     if (!cfg.voice || document.hidden) return;
     if (!voices.length) loadVoices();
-    if (useBuiltin() && window.SSTTS) {
+    var en = englishVoice();
+    if (!en && useBuiltin() && window.SSTTS) {
       SSTTS.speak(text, urgent, ac).catch(function () { toast("Вграденият глас не се зареди."); });
       return;
     }
@@ -89,12 +99,17 @@
     try {
       if (urgent) speechSynthesis.cancel();
       if (!voices.length) loadVoices();
-      var u = new SpeechSynthesisUtterance(text), v = pickVoice();
-      u.lang = v ? v.lang : "bg-BG"; u.rate = 1.0;
+      var u = new SpeechSynthesisUtterance(en && english ? english.replace(/[А-Яа-я]/g, latinLetter) : text), v = pickVoice();
+      u.lang = v ? v.lang : en ? "en-US" : "bg-BG"; u.rate = 1.0;
       if (v) u.voice = v;
       if (speechSynthesis.paused) speechSynthesis.resume();
       speechSynthesis.speak(u);
     } catch (e) { }
+  }
+  function latinLetter(ch) {
+    var letters = "a b v g d e zh z i y k l m n o p r s t u f h ts ch sh sht a y yu ya".split(" ");
+    var value = letters["абвгдежзийклмнопрстуфхцчшщъьюя".indexOf(ch.toLowerCase())];
+    return value == null ? ch : ch === ch.toUpperCase() ? value[0].toUpperCase()+value.slice(1) : value;
   }
   function kmText(m) {
     if (m < 950) return Math.round(m / 100) * 100 + " метра";
@@ -106,20 +121,21 @@
   // ---------- събития от тракера ----------
   function onEvent(e) {
     var s = e.sec, nm = s ? s.from + " – " + s.to : "";
+    var sectionLimit = s && s.limit != null ? " The average speed limit is " + s.limit + " kilometers per hour." : "";
     if (e.type === "approach") {
-      say("Внимание, " + (e.approx ? "наближавате" : "след " + kmText(e.dist) + " навлизате в") + " зона за средна скорост " + nm + (s.limit == null ? "" : ". Лимит за средната скорост " + s.limit) + (s.upcoming ? ". Зоната още не е въведена." : "."));
+      say("Внимание, " + (e.approx ? "наближавате" : "след " + kmText(e.dist) + " навлизате в") + " зона за средна скорост " + nm + (s.limit == null ? "" : ". Лимит за средната скорост " + s.limit) + (s.upcoming ? ". Зоната още не е въведена." : "."), false, (e.approx ? "Approaching" : "In " + SSNavCore.distSpeech(e.dist,true) + ", entering") + " an average speed zone. " + nm + "." + sectionLimit + (s.upcoming ? " This zone is not yet active." : ""));
     } else if (e.type === "enter") {
       $("res").hidden = true;
-      say("Навлизате в зона за средна скорост " + nm + ". Дължина " + String(Math.round(s.L * 10) / 10).replace(".", ",") + " километра" + (s.limit == null ? "" : ", лимит за средната скорост " + s.limit) + ".", true);
+      say("Навлизате в зона за средна скорост " + nm + ". Дължина " + String(Math.round(s.L * 10) / 10).replace(".", ",") + " километра" + (s.limit == null ? "" : ", лимит за средната скорост " + s.limit) + ".", true, "Entering an average speed zone. " + nm + ". Section length " + (Math.round(s.L*10)/10) + " kilometers." + sectionLimit);
     } else if (e.type === "over") {
       beep(3);
       say("Превишавате средната скорост. Средна " + r0(e.avg) + " при лимит за средната скорост " + s.limit + "." +
-        (e.rec != null && e.rec >= 50 ? " Препоръчителна средна скорост до края " + r0(e.rec) + " километра в час." : ""), true);
+        (e.rec != null && e.rec >= 50 ? " Препоръчителна средна скорост до края " + r0(e.rec) + " километра в час." : ""), true, "Your average speed is " + (r0(e.avg-s.limit) > 0 ? r0(e.avg-s.limit) + " kilometers per hour over the limit." : "above the limit.") + " Please slow down." + (e.rec >= 50 ? " Recommended average for the remaining distance: " + r0(e.rec) + " kilometers per hour." : ""));
     } else if (e.type === "back") {
-      say("Средната скорост вече е под ограничението.");
+      say("Средната скорост вече е под ограничението.", false, "Your average speed is back within the limit.");
     } else if (e.type === "finish") {
       if (e.over) beep(2);
-      say("Напускате зоната за средна скорост. Вашата средна скорост е " + r0(e.avg) + (e.over ? ", над ограничението " + s.limit + "." : s.limit == null ? "." : ", в рамките на ограничението."), true);
+      say("Напускате зоната за средна скорост. Вашата средна скорост е " + r0(e.avg) + (e.over ? ", над ограничението " + s.limit + "." : s.limit == null ? "." : ", в рамките на ограничението."), true, "Leaving the average speed zone. Your average speed was " + r0(e.avg) + " kilometers per hour." + (e.over ? " Above the section limit of " + s.limit + "." : s.limit == null ? "" : " Within the limit."));
       var res = $("res");
       res.hidden = false; res.className = "card result" + (e.over ? " over" : "");
       res.innerHTML = "<h2>Последна отсечка</h2><div class='sec-name'><div><small>" + s.roadName + "</small>" + nm +
@@ -127,7 +143,7 @@
         r0(e.avg) + " км/ч</b> <span class='mut'>(" + (s.limit == null ? "" : "ограничение " + s.limit + ", ") + r0(e.minutes) + " мин.)</span></p>";
       store.set("last", { name: nm, road: s.roadName, avg: e.avg, over: e.over === true, t: Date.now() });
     } else if (e.type === "abort") {
-      say("Напускате зоната за средна скорост " + nm + ".");
+      say("Напускате зоната за средна скорост " + nm + ".", false, "Leaving the average speed zone. " + nm + ".");
       toast("Излязохте от отсечката " + nm);
     }
   }
@@ -136,10 +152,10 @@
   function onCam(e) {
     var lim = e.cam[2];
     if (e.type === "cam") {
-      say("Камера за скорост след " + kmText(Math.max(100, e.dist)) + "." + (lim ? " Ограничение " + lim + "." : ""));
+      say("Камера за скорост след " + kmText(Math.max(100, e.dist)) + "." + (lim ? " Ограничение " + lim + "." : ""), false, "Speed camera in " + SSNavCore.distSpeech(Math.max(100,e.dist),true) + "." + (lim ? " Speed limit " + lim + " kilometers per hour." : ""));
       toast("Камера за скорост" + (lim ? " · " + lim + " км/ч" : "") + " · " + e.cam[3]);
     } else if (e.type === "camOver") {
-      beep(2); say("Намалете. Ограничение " + lim + ".", true);
+      beep(2); say("Намалете. Ограничение " + lim + ".", true, "Slow down. Speed camera limit " + lim + " kilometers per hour.");
     }
   }
 
@@ -157,7 +173,7 @@
     rlOver = over ? rlOver + 1 : 0;
     if (rlOver >= 2 && (lim !== rlSaidLim || fix.t - rlSaid > 30000)) {
       rlSaid = fix.t; rlSaidLim = lim;
-      beep(1); say("Ограничение " + lim + ". Намалете.", false);
+      beep(1); say("Ограничение " + lim + ". Намалете.", false, "Your speed is " + r0(tracker.speed) + ". The road speed limit is " + lim + " kilometers per hour. Please slow down.");
     }
     if (!over && rlOver === 0 && fix.t - rlSaid > 30000) rlSaidLim = null;
   }
@@ -191,7 +207,7 @@
     var s = tracker.recover(p, now, prev, lineOf);
     if (s) {
       $("res").hidden = true;
-      say("Навлизате в зона за средна скорост " + s.from + " – " + s.to + (s.limit == null ? "" : ". Лимит за средната скорост " + s.limit) + ".", true);
+      say("Навлизате в зона за средна скорост " + s.from + " – " + s.to + (s.limit == null ? "" : ". Лимит за средната скорост " + s.limit) + ".", true, "Entering an average speed zone. " + s.from + " to " + s.to + "." + (s.limit == null ? "" : " Average speed limit " + s.limit + " kilometers per hour."));
     }
   }
   function saveAct(t) {
@@ -240,6 +256,7 @@
     if (cfg.cams) camWatch.feed({ p: [fix.lat, fix.lon], t: fix.t, speed: tracker.speed, heading: fix.heading }).forEach(onCam);
     render(fix.t);
     roadLimit(fix);
+    if (!demoTimer && cfg.voice && englishVoice() && window.SSWeather && SSWeather.announceAt) SSWeather.announceAt([fix.lon,fix.lat]);
     var snap = window.SSNav ? SSNav.onFix(fix) : null;
     if (window.SSMap) SSMap.onFix(fix, snap);
     var g = $("gps");
@@ -460,8 +477,8 @@
   $("beep").onchange = function () { cfg.beep = this.checked; store.set("cfg", cfg); };
   $("clrBtn").onclick = function () { dialog("Изтриване на калибрациите", "Ще бъдат изтрити " + Object.keys(manual).length + " ръчно записани рамки.", function () { manual = {}; store.set("manual", manual); rebuild(); }); };
   $("demoBtn").onclick = function () { $("sheet").classList.remove("show"); demo(); };
-  $("testVoice").onclick = function () { unlockAudio(); beep(1); say("След 500 метра завийте надясно. Начало на отсечка Чирпан – Памукчии, ограничение 140.", true); };
-  $("voiceSel").onchange = function () { cfg.voiceName = this.value || null; store.set("cfg", cfg); say("Здравейте. Това е гласът за навигация.", true); };
+  $("testVoice").onclick = function () { unlockAudio(); beep(1); say("След 500 метра завийте надясно. Начало на отсечка Чирпан – Памукчии, ограничение 140.", true, "In five hundred meters, turn right. Entering an average speed zone. Average speed limit one hundred and forty kilometers per hour."); };
+  $("voiceSel").onchange = function () { cfg.voiceName = this.value || null; cfg.voiceLang = this.value === "english" ? "en-US" : (voices.find(v=>v.name===this.value)||{}).lang || ""; store.set("cfg", cfg); loadVoices(); say("Здравейте. Това е гласът за навигация.", true, "Hello. This is your navigation voice."); };
   loadVoices();
   $("helpBtn").onclick = function () { $("sheet").classList.remove("show"); $("intro").classList.add("show"); };
   if (!store.get("intro", 0)) { $("intro").classList.add("show"); }
