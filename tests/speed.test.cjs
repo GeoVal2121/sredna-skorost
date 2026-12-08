@@ -88,9 +88,21 @@ for(const average of [127,140,146,140,127]){
   field.render(Date.now());
   assert.equal(element('aRec').textContent,average>140?139:'–');
   assert.equal(element('aRecCell').className,average>140?'cell slow':'cell');
-  assert.equal(element('spdBox').dataset.average,average>140?'over':'ok');
   assert.equal(element('aAvg').textContent,average);
 }
+// A compliant section average cannot mask instantaneous overspeed.
+section.avg=139;
+limit=140;
+for(const speed of [155,140]){
+  field.tracker.speed=speed;
+  field.render(Date.now());
+  field.roadLimit({t:Date.now()});
+  assert.equal(element('spdBox').classes.has('limover'),speed>140);
+}
+const html=fs.readFileSync('index.html','utf8');
+assert(!html.includes('data-average'));
+assert.match(html,/\.spd\.limover\{animation:speed-warning-pulse/);
+field.tracker.speed=131;
 const words=[];
 Object.assign(field,{warnedRoadLimit:null,beep:()=>{},say:text=>words.push(text)});
 section.sec.limit=140;
@@ -113,7 +125,6 @@ assert.match(words[0],/Препоръчителна средна скорост 
 section.sec.limit=null;
 field.render(Date.now());
 assert.equal(element('aName').textContent,'АМ „Тракия“ · Вакарел → Ихтиман');
-assert.equal(element('spdBox').dataset.average,undefined);
 assert.equal(element('aRec').textContent,'–');
 words.length=0;
 field.onEvent({type:'enter',sec:section.sec});

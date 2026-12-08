@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.08-8";
+  var APP_VERSION = "2026.12.08-9";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -180,7 +180,7 @@
   // ---------- позиция ----------
   // без нов сигнал над 3 с – знак „няма сигнал“; стрелката не продължава с измислена скорост
   setInterval(function () {
-    if (watchId != null && lastFix && Date.now() - lastFix.t > 3000) { var g = $("gps"); g.textContent = "GPS: няма сигнал"; g.className = "chip bad"; $("spd").textContent = "–"; delete $("spdBox").dataset.average; clearRoadWarning(); }
+    if (watchId != null && lastFix && Date.now() - lastFix.t > 3000) { var g = $("gps"); g.textContent = "GPS: няма сигнал"; g.className = "chip bad"; $("spd").textContent = "–"; clearRoadWarning(); }
   }, 1000);
   // ---------- отсечка без засечена начална рамка (пропусната рамка, пауза на GPS, презареждане) ----------
   var lines = {}, savedAct = store.get("act", null), savedId = null;
@@ -283,7 +283,7 @@
   }
   function stop() {
     if (watchId != null) navigator.geolocation.clearWatch(watchId);
-    watchId = null; delete $("spdBox").dataset.average; clearRoadWarning(); stopDemo(); hush();
+    watchId = null; clearRoadWarning(); stopDemo(); hush();
     if (wake) { try { wake.release(); } catch (e) { } wake = null; }
     $("go").textContent = "Старт"; $("go").classList.remove("on");
     $("gps").textContent = "GPS: изкл."; $("gps").className = "chip";
@@ -345,12 +345,6 @@
   function render(t) {
     $("spd").textContent = tracker.last && tracker.speedValid && (demoTimer || Date.now() - tracker.last.t <= 3000) ? (tracker.speedEstimated ? "≈" : "") + r0(tracker.speed) : "–";
     var st = tracker.activeState(t);
-    var dial = $("spdBox");
-    if (st && st.sec.limit != null && st.avg != null && $("spd").textContent !== "–") {
-      dial.dataset.average = r0(st.avg) > st.sec.limit ? "over" : "ok";
-    } else {
-      delete dial.dataset.average;
-    }
     $("act").hidden = !st; $("idle").hidden = !!st || (!!tracker.last && !tracker.cands.length);
     if (st) {
       var s = st.sec;

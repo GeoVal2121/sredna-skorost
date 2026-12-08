@@ -56,9 +56,9 @@ button:active{transform:scale(.97)}
   box-shadow:0 3px 12px #0005;border:4px solid #fff;transition:background .3s,color .3s}
 .spd b{font-size:38px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 .spd span{font-size:11px;color:#555}
-.spd.limover,html.dark .spd.limover,.spd[data-average="over"],html.dark .spd[data-average="over"]{background:#b71c1c;border-color:#fff;color:#fff}.spd[data-average="ok"],html.dark .spd[data-average="ok"]{background:#08783e;border-color:#fff;color:#fff}.spd.limover span,.spd[data-average] span,html.dark .spd[data-average] span{color:#fff}
+.spd.limover,html.dark .spd.limover{background:#b71c1c;border-color:#fff;color:#fff}.spd.limover span{color:#fff}
 @media(prefers-reduced-motion:no-preference){
-  .spd.limover:not([data-average="ok"]),.spd[data-average="over"]{animation:speed-warning-pulse 1.4s ease-out infinite}
+  .spd.limover{animation:speed-warning-pulse 1.4s ease-out infinite}
   @keyframes speed-warning-pulse{
     from{box-shadow:0 0 0 2px rgba(183,28,28,.8),0 3px 12px #0005}
     to{box-shadow:0 0 0 13px rgba(183,28,28,0),0 3px 12px #0005}
@@ -176,7 +176,7 @@ html.dark .list div,html.dark .sg{border-color:#3d4a6b}
 html.dark .tabs button.on{background:#1a3a66;color:#8ab4f8}
 html.dark .spd{background:#26314f;color:#e8eaed;border-color:#3d4a6b}
 
-html.dark .spd:not(.limover):not([data-average]) span,html.dark .maplibregl-popup-close-button{color:#a3adb8}
+html.dark .spd:not(.limover) span,html.dark .maplibregl-popup-close-button{color:#a3adb8}
 html.dark .maplibregl-ctrl-attrib{background:#26314fcc!important;color:#a3adb8}
 html.dark .maplibregl-ctrl-attrib a{color:#c8ccd0}
 html.dark .maplibregl-ctrl-icon{filter:invert(1)}
@@ -399,25 +399,25 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
 <div class="toast" id="toast"></div>
 
 </div>
-<script defer src="install.js?v=2026.12.08-8"></script>
-<script defer src="viewport.js?v=2026.12.08-8"></script>
-<script defer src="towns.js?v=2026.12.08-8"></script>
-<script defer src="data.js?v=2026.12.08-8"></script>
-<script defer src="roadlim.js?v=2026.12.08-8"></script>
+<script defer src="install.js?v=2026.12.08-9"></script>
+<script defer src="viewport.js?v=2026.12.08-9"></script>
+<script defer src="towns.js?v=2026.12.08-9"></script>
+<script defer src="data.js?v=2026.12.08-9"></script>
+<script defer src="roadlim.js?v=2026.12.08-9"></script>
 <script defer src="eu-cameras.js"></script>
-<script defer src="cameras.js?v=2026.12.08-8"></script>
-<script defer src="geometry.js?v=2026.12.08-8"></script>
-<script defer src="direction-geometry.js?v=2026.12.08-8"></script>
+<script defer src="cameras.js?v=2026.12.08-9"></script>
+<script defer src="geometry.js?v=2026.12.08-9"></script>
+<script defer src="direction-geometry.js?v=2026.12.08-9"></script>
 <script defer src="eu-tracks.js"></script>
-<script defer src="core.js?v=2026.12.08-8"></script>
-<script defer src="app.js?v=2026.12.08-8"></script>
+<script defer src="core.js?v=2026.12.08-9"></script>
+<script defer src="app.js?v=2026.12.08-9"></script>
 <script defer src="lib/maplibre-gl.js?v=45a9b07a9189"></script>
 <script defer src="feed-areas.js"></script>
-<script defer src="weather-zones.js?v=2026.12.08-8"></script>
-<script defer src="weather.js?v=2026.12.08-8"></script>
-<script defer src="google-driving.js?v=2026.12.08-8"></script>
-<script defer src="map.js?v=2026.12.08-8"></script>
-<script defer src="navcore.js?v=2026.12.08-8"></script>
-<script defer src="nav.js?v=2026.12.08-8"></script>
+<script defer src="weather-zones.js?v=2026.12.08-9"></script>
+<script defer src="weather.js?v=2026.12.08-9"></script>
+<script defer src="google-driving.js?v=2026.12.08-9"></script>
+<script defer src="map.js?v=2026.12.08-9"></script>
+<script defer src="navcore.js?v=2026.12.08-9"></script>
+<script defer src="nav.js?v=2026.12.08-9"></script>
 </body>
 </html>
