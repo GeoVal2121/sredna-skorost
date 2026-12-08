@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.08-7";
+  var APP_VERSION = "2026.12.08-8";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -179,12 +179,6 @@
 
   // ---------- позиция ----------
   // без нов сигнал над 3 с – знак „няма сигнал“; стрелката не продължава с измислена скорост
-  var gpsTiming = null;
-  $("gps").onclick = function () {
-    if (!gpsTiming) { toast("Все още няма GPS измерване."); return; }
-    toast("Последно измерване: GPS до приложението " + gpsTiming.delivery +
-      " мс · до следващия кадър още " + gpsTiming.frame + " мс.");
-  };
   setInterval(function () {
     if (watchId != null && lastFix && Date.now() - lastFix.t > 3000) { var g = $("gps"); g.textContent = "GPS: няма сигнал"; g.className = "chip bad"; $("spd").textContent = "–"; delete $("spdBox").dataset.average; clearRoadWarning(); }
   }, 1000);
@@ -277,12 +271,7 @@
     if (!window.isSecureContext) toast("GPS изисква HTTPS адрес.");
     watchId = navigator.geolocation.watchPosition(function (pos) {
       var c = pos.coords;
-      var received = performance.now(), delivery = Math.max(0, Date.now() - pos.timestamp);
-      var fix = { lat: c.latitude, lon: c.longitude, t: pos.timestamp, speed: c.speed, acc: c.accuracy, heading: c.heading };
-      onFix(fix);
-      if (lastFix === fix) requestAnimationFrame(function () {
-        if (watchId != null && lastFix === fix) gpsTiming = {delivery: Math.round(delivery), frame: Math.round(performance.now() - received)};
-      });
+      onFix({ lat: c.latitude, lon: c.longitude, t: pos.timestamp, speed: c.speed, acc: c.accuracy, heading: c.heading });
     }, function (err) {
       var g = $("gps"); g.className = "chip bad";
       g.textContent = err.code === 1 ? "GPS: отказан" : "GPS: няма сигнал";
@@ -294,7 +283,7 @@
   }
   function stop() {
     if (watchId != null) navigator.geolocation.clearWatch(watchId);
-    watchId = null; gpsTiming = null; delete $("spdBox").dataset.average; clearRoadWarning(); stopDemo(); hush();
+    watchId = null; delete $("spdBox").dataset.average; clearRoadWarning(); stopDemo(); hush();
     if (wake) { try { wake.release(); } catch (e) { } wake = null; }
     $("go").textContent = "Старт"; $("go").classList.remove("on");
     $("gps").textContent = "GPS: изкл."; $("gps").className = "chip";
