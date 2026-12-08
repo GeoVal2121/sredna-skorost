@@ -95,7 +95,7 @@ assert.equal(nc.onFix(fix(0,{acc:80})),null);
 // Accelerated demo timestamps cannot poison the next real GPS session.
 let resets=0;
 const dc={demoTimer:1,clearInterval(){},tracker:{reset(){resets++}},lastFix:fix(0),window:{},render(){},Date,
-  $:()=>({classList:{remove(){}}})};
+  clearRoadWarning(){}, $:()=>({classList:{remove(){}}})};
 vm.createContext(dc);vm.runInContext(app.slice(app.indexOf('  function stopDemo()'),app.indexOf('  // ---------- връзки')),dc);
 dc.stopDemo();assert.equal(resets,1);assert.equal(dc.lastFix,null);assert.equal(dc.demoTimer,null);
 console.log('PASS GPS: accumulated course, stopped/poor accuracy, road alignment both directions, intersections, route mismatch, bounded prediction, invalid/stale/jumping fixes');

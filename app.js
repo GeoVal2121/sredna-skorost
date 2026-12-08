@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.08-2";
+  var APP_VERSION = "2026.12.08-3";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -160,29 +160,34 @@
   }
 
   // ---------- ограничение на пътя ----------
-  // знак до километража; при превишаване с 5+ км/ч – червен километраж, сигнал и глас (повтор след 30 с)
-  var rlOver = 0, rlSaid = 0, rlSaidLim = null;
-  function roadLimit(fix, dataLoaded) {
+  // Едно известие при навлизане над текущия лимит; цветът следва всяко валидно показание.
+  var warnedRoadLimit = null;
+  function clearRoadWarning() {
+    warnedRoadLimit = null;
+    $("spdBox").classList.remove("limover");
+  }
+  function roadLimit(fix) {
     var box = $("roadLim"), lim = cfg.roadLim && window.SSRoadLim ? SSRoadLim.feed([fix.lat, fix.lon], fix.heading, tracker.speed, window.SSMap && SSMap.roadAt, function () {
-      if (lastFix && (demoTimer || (watchId != null && Date.now() - lastFix.t <= 5000))) roadLimit(lastFix, true);
+      if (lastFix && (demoTimer || (watchId != null && Date.now() - lastFix.t <= 5000))) roadLimit(lastFix);
     }) : null;
     box.hidden = !lim; if (lim) box.textContent = lim;
-    var over = !!lim && tracker.speedValid && (demoTimer || Date.now() - fix.t <= 3000) && tracker.speed >= lim + 5;
-    $("spdBox").classList.toggle("limover", over);
-    if (dataLoaded) return;
-    rlOver = over ? rlOver + 1 : 0;
-    if (rlOver >= 2 && (lim !== rlSaidLim || fix.t - rlSaid > 30000)) {
-      rlSaid = fix.t; rlSaidLim = lim;
-      beep(1); say("Ограничение " + lim + ". Намалете.", false, "Your speed is " + r0(tracker.speed) + ". The road speed limit is " + lim + " kilometers per hour. Please slow down.");
-    }
-    if (!over && rlOver === 0 && fix.t - rlSaid > 30000) rlSaidLim = null;
+    var speed = r0(tracker.speed);
+    var over = !!lim && tracker.speedValid && (demoTimer || Date.now() - fix.t <= 3000) && speed > lim;
+    $("spdBox").classList.toggle("limover", !!over);
+    if (!over) { warnedRoadLimit = null; return; }
+    if (warnedRoadLimit === lim) return;
+    warnedRoadLimit = lim;
+    var message = "Скорост " + speed + " км/ч при ограничение " + lim + " км/ч. Намалете.";
+    toast(message);
+    beep(1);
+    say(message, true, "Your speed is " + speed + " kilometers per hour. The road speed limit is " + lim + ". Please slow down.");
   }
 
   // ---------- позиция ----------
   // без нов сигнал над 3 с – знак „няма сигнал“; стрелката не продължава с измислена скорост
   var lastRecv = 0;
   setInterval(function () {
-    if (watchId != null && lastRecv && Date.now() - lastRecv > 3000) { var g = $("gps"); g.textContent = "GPS: няма сигнал"; g.className = "chip bad"; $("spd").textContent = "–"; $("spdBox").classList.remove("limover"); }
+    if (watchId != null && lastRecv && Date.now() - lastRecv > 3000) { var g = $("gps"); g.textContent = "GPS: няма сигнал"; g.className = "chip bad"; $("spd").textContent = "–"; clearRoadWarning(); }
   }, 1000);
   // ---------- отсечка без засечена начална рамка (пропусната рамка, пауза на GPS, презареждане) ----------
   var lines = {}, savedAct = store.get("act", null), savedId = null;
@@ -286,7 +291,7 @@
   }
   function stop() {
     if (watchId != null) navigator.geolocation.clearWatch(watchId);
-    watchId = null; stopDemo(); hush();
+    watchId = null; clearRoadWarning(); stopDemo(); hush();
     if (wake) { try { wake.release(); } catch (e) { } wake = null; }
     $("go").textContent = "Старт"; $("go").classList.remove("on");
     $("gps").textContent = "GPS: изкл."; $("gps").className = "chip";
@@ -434,7 +439,7 @@
     }, 50);
   }
   function stopDemo() {
-    if (demoTimer) { clearInterval(demoTimer); demoTimer = null; tracker.reset(); lastFix = null;
+    if (demoTimer) { clearInterval(demoTimer); demoTimer = null; clearRoadWarning(); tracker.reset(); lastFix = null;
       if (window.SSMap) SSMap.resetTrack();
       render(Date.now()); $("go").textContent = "Старт"; $("go").classList.remove("on"); }
   }
@@ -469,7 +474,7 @@
   $("introOk").onclick = function () { $("intro").classList.remove("show"); store.set("intro", 1); unlockAudio(); };
   $("margin").value = String(cfg.margin); $("voice").checked = cfg.voice; $("beep").checked = cfg.beep; $("headUp").checked = cfg.headUp; $("camsOn").checked = cfg.cams;
   $("roadLimOn").checked = cfg.roadLim;
-  $("roadLimOn").onchange = function () { cfg.roadLim = this.checked; store.set("cfg", cfg); if (!cfg.roadLim) { $("roadLim").hidden = true; $("spdBox").classList.remove("limover"); } };
+  $("roadLimOn").onchange = function () { cfg.roadLim = this.checked; store.set("cfg", cfg); if (!cfg.roadLim) { $("roadLim").hidden = true; clearRoadWarning(); } };
   $("camsOn").onchange = function () { cfg.cams = this.checked; store.set("cfg", cfg); if (window.SSMap) SSMap.refresh(); };
   $("headUp").onchange = function () { cfg.headUp = this.checked; store.set("cfg", cfg); if (window.SSMap) SSMap.recenter(); };
   $("margin").onchange = function () { cfg.margin = +this.value; tracker.margin = cfg.margin; store.set("cfg", cfg); };

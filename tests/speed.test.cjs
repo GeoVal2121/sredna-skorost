@@ -26,7 +26,7 @@ function element(id){
 }
 let limit=null;
 const section={status:'over',sec:{limit:106,L:20,fromKey:'a',toKey:'a'},avg:111,remaining:8};
-const field={tracker:{speed:131,speedValid:true,last:{t:Date.now()},active:{},cands:[],activeState:()=>section},
+const field={warnedRoadLimit:null,toast:()=>{},beep:()=>{},say:()=>{},tracker:{speed:131,speedValid:true,last:{t:Date.now()},active:{},cands:[],activeState:()=>section},
   demoTimer:null,$:element,r0:Math.round,model:{points:{a:{src:'osm'}}},cfg:{roadLim:true},
   window:{SSRoadLim:true},SSRoadLim:{feed:()=>limit},fmtMin:()=>'6:37'};
 vm.createContext(field);
@@ -58,7 +58,7 @@ for(const [saved,expected] of [[{limit:106},'card result'],[{over:true},'card re
 }
 console.log('PASS Churek average and old saved limit after reload');
 const words=[];
-Object.assign(field,{rlOver:0,rlSaid:0,rlSaidLim:null,beep:()=>{},say:text=>words.push(text)});
+Object.assign(field,{warnedRoadLimit:null,beep:()=>{},say:text=>words.push(text)});
 section.sec.limit=140;
 section.status='ok';
 for(limit of [140,90]){
@@ -82,3 +82,19 @@ assert(element('aLim').hidden && element('aRecCell').hidden);
 words.length=0;
 field.onEvent({type:'enter',sec:section.sec});
 assert.doesNotMatch(words[0],/лимит|ограничение|препоръчителна/i);
+
+limit=90;
+field.warnedRoadLimit=null;
+const messages=[];
+field.toast=text=>messages.push(text);
+words.length=0;
+for(const speed of [90,91,92,91,90,91]){
+  field.tracker.speed=speed;
+  field.roadLimit({t:Date.now()});
+  assert.equal(element('spdBox').classes.has('limover'),speed>90);
+}
+assert.equal(messages.length,2);
+assert.equal(words.length,2);
+assert.match(messages[0],/91.*90/);
+field.roadLimit({t:Date.now()-4000});
+assert(!element('spdBox').classes.has('limover'));
