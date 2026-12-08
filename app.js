@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.08-4";
+  var APP_VERSION = "2026.12.08-5";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -68,7 +68,7 @@
   function pickVoice() {
     var bg = voices.filter(function (v) { return /^bg/i.test(v.lang); });
     var chosen = cfg.voiceName && cfg.voiceName !== "builtin" && voices.filter(function (v) { return v.name === cfg.voiceName; })[0];
-    if (cfg.voiceName === "english" || (!chosen && isEnglish(cfg.voiceLang))) {
+    if (cfg.voiceName === "english" || (!chosen && (isEnglish(cfg.voiceLang) || (!bg.length && !useBuiltin())))) {
       var english = voices.filter(function(v){ return isEnglish(v.lang); });
       return english.find(function(v){ return /zira/i.test(v.name); }) || english[0] || null;
     }
@@ -86,7 +86,7 @@
   }
   function englishVoice() {
     var v = pickVoice();
-    return cfg.voiceName !== "builtin" && (cfg.voiceName === "english" || isEnglish(v ? v.lang : cfg.voiceLang));
+    return cfg.voiceName !== "builtin" && (cfg.voiceName === "english" || isEnglish(v ? v.lang : cfg.voiceLang) || (!v && !useBuiltin()));
   }
   function say(text, urgent, english) {
     if (!cfg.voice || document.hidden) return;

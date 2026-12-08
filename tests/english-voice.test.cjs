@@ -44,3 +44,12 @@ ctx.say('140 км/ч',false,'Road speed limit: 140 km/h.');
 assert.match(spoken.at(-1).text,/140\s+kilometers per hour/);
 assert(!spoken.at(-1).text.includes('/'));
 const count=spoken.length;ctx.say('140 км/ч',false);assert.equal(spoken.length,count);
+delete ctx.cfg.voiceName;
+delete ctx.cfg.voiceLang;
+for (const available of [[], [phoneVoice]]) {
+  ctx.speechSynthesis.getVoices=()=>available;
+  ctx.loadVoices();
+  ctx.onEvent({type:'enter',sec});
+  assert.equal(spoken.at(-1).lang,'en-US');
+  assert.match(spoken.at(-1).text,/Entering an average speed zone.*140 kilometers per hour/);
+}
