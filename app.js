@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.08-3";
+  var APP_VERSION = "2026.12.08-4";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -52,6 +52,7 @@
   // ---------- гласове ----------
   // „builtin“ = вграденият български глас; използва се и когато телефонът няма български глас
   function hasBg() { return voices.some(function (v) { return /^bg/i.test(v.lang); }); }
+  function isEnglish(lang) { return /^en(?:[-_]|$)/i.test(lang || ""); }
   function useBuiltin() { return !!window.SSTTS && (cfg.voiceName === "builtin" || (!cfg.voiceName && !hasBg()) || !window.speechSynthesis); }
   var voices = [];
   function loadVoices() {
@@ -67,8 +68,8 @@
   function pickVoice() {
     var bg = voices.filter(function (v) { return /^bg/i.test(v.lang); });
     var chosen = cfg.voiceName && cfg.voiceName !== "builtin" && voices.filter(function (v) { return v.name === cfg.voiceName; })[0];
-    if (cfg.voiceName === "english" || (!chosen && /^en\b/i.test(cfg.voiceLang || ""))) {
-      var english = voices.filter(function(v){ return /^en\b/i.test(v.lang); });
+    if (cfg.voiceName === "english" || (!chosen && isEnglish(cfg.voiceLang))) {
+      var english = voices.filter(function(v){ return isEnglish(v.lang); });
       return english.find(function(v){ return /zira/i.test(v.name); }) || english[0] || null;
     }
     return chosen || bg.filter(function (v) { return v.localService; })[0] || bg[0] || null;
@@ -85,7 +86,7 @@
   }
   function englishVoice() {
     var v = pickVoice();
-    return cfg.voiceName !== "builtin" && (cfg.voiceName === "english" || /^en\b/i.test(v ? v.lang : cfg.voiceLang || ""));
+    return cfg.voiceName !== "builtin" && (cfg.voiceName === "english" || isEnglish(v ? v.lang : cfg.voiceLang));
   }
   function say(text, urgent, english) {
     if (!cfg.voice || document.hidden) return;
@@ -95,12 +96,12 @@
       SSTTS.speak(text, urgent, ac).catch(function () { toast("Вграденият глас не се зареди."); });
       return;
     }
-    if (!window.speechSynthesis) return;
+    if (!window.speechSynthesis || (en && !english)) return;
     try {
       if (urgent) speechSynthesis.cancel();
       if (!voices.length) loadVoices();
-      var u = new SpeechSynthesisUtterance(en && english ? english.replace(/[А-Яа-я]/g, latinLetter) : text), v = pickVoice();
-      u.lang = v ? v.lang : en ? "en-US" : "bg-BG"; u.rate = 1.0;
+      var u = new SpeechSynthesisUtterance(en ? english.replace(/(?:km|км)\s*\/\s*(?:h|ч)(?![a-zа-я])/gi, " kilometers per hour").replace(/\s*\/\s*/g, ", ").replace(/[А-Яа-я]/g, latinLetter) : text), v = pickVoice();
+      u.lang = v ? v.lang.replace(/_/g,"-") : en ? "en-US" : "bg-BG"; u.rate = 1.0;
       if (v) u.voice = v;
       if (speechSynthesis.paused) speechSynthesis.resume();
       speechSynthesis.speak(u);
@@ -180,7 +181,7 @@
     var message = "Скорост " + speed + " км/ч при ограничение " + lim + " км/ч. Намалете.";
     toast(message);
     beep(1);
-    say(message, true, "Your speed is " + speed + " kilometers per hour. The road speed limit is " + lim + ". Please slow down.");
+    say(message, true, "Please slow down. The road speed limit is " + lim + " kilometers per hour. Your speed is " + speed + " kilometers per hour.");
   }
 
   // ---------- позиция ----------

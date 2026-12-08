@@ -34,3 +34,13 @@ part.drivingWarnings.push({geometry:{},properties:{title:'Силен вятър'
 part.api.announceAt([22,42]);assert.equal(warnings.length,0);
 part.lastDrivingCheck=0;part.api.announceAt([23,42]);part.lastDrivingCheck=0;part.api.announceAt([23,42]);
 assert.deepEqual(warnings,['Caution. Strong winds.']);
+const phoneVoice={name:'Phone English',lang:'en_US'};
+ctx.speechSynthesis.getVoices=()=>[phoneVoice];
+ctx.cfg.voiceName=phoneVoice.name;ctx.loadVoices();
+ctx.onEvent({type:'enter',sec});
+assert.equal(spoken.at(-1).lang,'en-US');
+assert.match(spoken.at(-1).text,/The average speed limit is 140 kilometers per hour/);
+ctx.say('140 км/ч',false,'Road speed limit: 140 km/h.');
+assert.match(spoken.at(-1).text,/140\s+kilometers per hour/);
+assert(!spoken.at(-1).text.includes('/'));
+const count=spoken.length;ctx.say('140 км/ч',false);assert.equal(spoken.length,count);
