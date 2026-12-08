@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.08-5";
+  var APP_VERSION = "2026.12.08-6";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -126,7 +126,6 @@
     if (e.type === "approach") {
       say("Внимание, " + (e.approx ? "наближавате" : "след " + kmText(e.dist) + " навлизате в") + " зона за средна скорост " + nm + (s.limit == null ? "" : ". Лимит за средната скорост " + s.limit) + (s.upcoming ? ". Зоната още не е въведена." : "."), false, (e.approx ? "Approaching" : "In " + SSNavCore.distSpeech(e.dist,true) + ", entering") + " an average speed zone. " + nm + "." + sectionLimit + (s.upcoming ? " This zone is not yet active." : ""));
     } else if (e.type === "enter") {
-      $("res").hidden = true;
       say("Навлизате в зона за средна скорост " + nm + ". Дължина " + String(Math.round(s.L * 10) / 10).replace(".", ",") + " километра" + (s.limit == null ? "" : ", лимит за средната скорост " + s.limit) + ".", true, "Entering an average speed zone. " + nm + ". Section length " + (Math.round(s.L*10)/10) + " kilometers." + sectionLimit);
     } else if (e.type === "over") {
       beep(3);
@@ -137,12 +136,6 @@
     } else if (e.type === "finish") {
       if (e.over) beep(2);
       say("Напускате зоната за средна скорост. Вашата средна скорост е " + r0(e.avg) + (e.over ? ", над ограничението " + s.limit + "." : s.limit == null ? "." : ", в рамките на ограничението."), true, "Leaving the average speed zone. Your average speed was " + r0(e.avg) + " kilometers per hour." + (e.over ? " Above the section limit of " + s.limit + "." : s.limit == null ? "" : " Within the limit."));
-      var res = $("res");
-      res.hidden = false; res.className = "card result" + (e.over ? " over" : "");
-      res.innerHTML = "<h2>Последна отсечка</h2><div class='sec-name'><div><small>" + s.roadName + "</small>" + nm +
-        "</div></div><p style='margin-top:6px;font-size:20px'>Средна: <b style='color:" + (e.over ? "var(--bad)" : s.limit == null ? "inherit" : "var(--ok)") + "'>" +
-        r0(e.avg) + " км/ч</b> <span class='mut'>(" + (s.limit == null ? "" : "ограничение " + s.limit + ", ") + r0(e.minutes) + " мин.)</span></p>";
-      store.set("last", { name: nm, road: s.roadName, avg: e.avg, over: e.over === true, t: Date.now() });
     } else if (e.type === "abort") {
       say("Напускате зоната за средна скорост " + nm + ".", false, "Leaving the average speed zone. " + nm + ".");
       toast("Излязохте от отсечката " + nm);
@@ -188,7 +181,7 @@
   // без нов сигнал над 3 с – знак „няма сигнал“; стрелката не продължава с измислена скорост
   var lastRecv = 0;
   setInterval(function () {
-    if (watchId != null && lastRecv && Date.now() - lastRecv > 3000) { var g = $("gps"); g.textContent = "GPS: няма сигнал"; g.className = "chip bad"; $("spd").textContent = "–"; clearRoadWarning(); }
+    if (watchId != null && lastRecv && Date.now() - lastRecv > 3000) { var g = $("gps"); g.textContent = "GPS: няма сигнал"; g.className = "chip bad"; $("spd").textContent = "–"; delete $("spdBox").dataset.average; clearRoadWarning(); }
   }, 1000);
   // ---------- отсечка без засечена начална рамка (пропусната рамка, пауза на GPS, презареждане) ----------
   var lines = {}, savedAct = store.get("act", null), savedId = null;
@@ -206,13 +199,12 @@
       var ss = model.sections.filter(function (x) { return x.id === savedAct.id; })[0];
       if (ss) {
         var sp = SSCore.project(lineOf(ss), p);
-        if (sp.d < 100 && sp.s > 0 && sp.s < sp.len - 50) { tracker.adopt(ss, savedAct.t0, sp.s / 1000, savedAct.approx); savedAct = null; $("res").hidden = true; return; }
+        if (sp.d < 100 && sp.s > 0 && sp.s < sp.len - 50) { tracker.adopt(ss, savedAct.t0, sp.s / 1000, savedAct.approx); savedAct = null; return; }
       }
     }
     savedAct = null;
     var s = tracker.recover(p, now, prev, lineOf);
     if (s) {
-      $("res").hidden = true;
       say("Навлизате в зона за средна скорост " + s.from + " – " + s.to + (s.limit == null ? "" : ". Лимит за средната скорост " + s.limit) + ".", true, "Entering an average speed zone. " + s.from + " to " + s.to + "." + (s.limit == null ? "" : " Average speed limit " + s.limit + " kilometers per hour."));
     }
   }
@@ -292,7 +284,7 @@
   }
   function stop() {
     if (watchId != null) navigator.geolocation.clearWatch(watchId);
-    watchId = null; clearRoadWarning(); stopDemo(); hush();
+    watchId = null; delete $("spdBox").dataset.average; clearRoadWarning(); stopDemo(); hush();
     if (wake) { try { wake.release(); } catch (e) { } wake = null; }
     $("go").textContent = "Старт"; $("go").classList.remove("on");
     $("gps").textContent = "GPS: изкл."; $("gps").className = "chip";
@@ -351,31 +343,27 @@
   }
 
   // ---------- изглед ----------
-  function fmtMin(m) { var mm = Math.floor(m), ss = Math.round((m - mm) * 60); if (ss === 60) { mm++; ss = 0; } return mm + ":" + (ss < 10 ? "0" : "") + ss; }
   function render(t) {
     $("spd").textContent = tracker.last && tracker.speedValid && (demoTimer || Date.now() - tracker.last.t <= 3000) ? (tracker.speedEstimated ? "≈" : "") + r0(tracker.speed) : "–";
     var st = tracker.activeState(t);
+    var dial = $("spdBox");
+    if (st && st.sec.limit != null && st.avg != null && $("spd").textContent !== "–") {
+      dial.dataset.average = r0(st.avg) > st.sec.limit ? "over" : "ok";
+    } else {
+      delete dial.dataset.average;
+    }
     $("act").hidden = !st; $("idle").hidden = !!st || (!!tracker.last && !tracker.cands.length);
     if (st) {
       var s = st.sec;
-      $("aRoad").textContent = s.roadName + (s.upcoming ? " · предстояща" : "");
-      $("aName").textContent = s.from + " → " + s.to;
-      $("aLim").hidden = s.limit == null;
-      $("aLim").textContent = s.limit == null ? "" : " · средна до " + s.limit + " км/ч";
+      $("aName").textContent = s.roadName + " · " + s.from + " → " + s.to + (s.upcoming ? " · предстояща" : "");
       $("aBar").style.width = Math.min(100, st.trav / s.L * 100) + "%";
       $("aAvg").textContent = st.avg == null ? "–" : r0(st.avg);
       $("aAvgCell").className = "cell big " + st.status;
       $("act").className = "card" + (st.status === "over" ? " over" : "");
-      var slow = st.status === "over" || (st.rec != null && r0(st.rec) < s.limit);
-      $("aRecCell").hidden = s.limit == null;
-      $("aRecCell").className = "cell" + (slow ? " slow" : "");
-      $("aRec").textContent = st.rec == null || st.rec < 50 ? "–" : r0(st.rec);
+      var recommend = s.limit != null && r0(st.avg) > s.limit && st.rec >= 50;
+      $("aRecCell").className = recommend ? "cell slow" : "cell";
+      $("aRec").textContent = recommend ? r0(st.rec) : "–";
       $("aRem").textContent = st.remaining.toFixed(1).replace(".", ",");
-      $("aPred").textContent = r0(st.predicted);
-      $("aTime").textContent = fmtMin(st.elapsedMin);
-      var pa = model.points[s.fromKey].src, pb = model.points[s.toKey].src;
-      $("aNote").textContent = tracker.active.approx ? "Началната рамка е пропусната: средната е изчислена приблизително." :
-        (pa === "approx" || pb === "approx") ? "Приблизителни рамки: началото и краят може да се отчетат с 1–2 км разлика." : "";
     } else {
       if (tracker.cands.length) $("nearest").textContent = "Мина под рамка — определям посоката…";
     }
@@ -496,11 +484,6 @@
     ensureRunning: function () { if (watchId == null && !demoTimer) start(); },
     render: function () { render(Date.now()); } };
   rebuild();
-  var last = store.get("last", null);
-  if (last && Date.now() - last.t < 6 * 3600e3) {
-    var res = $("res"); res.hidden = false; res.className = "card result" + (last.over === true ? " over" : "");
-    res.innerHTML = "<h2>Последна отсечка</h2>" + last.road + " · " + last.name + ": <b>" + r0(last.avg) + " км/ч</b>";
-  }
   if (/demo/.test(location.hash)) demo();
   else if (Date.now() - (store.get("run", 0) || 0) < 30 * 60e3) {
     // следенето беше включено преди презареждането: продължава само, ако GPS вече е разрешен

@@ -33,33 +33,32 @@ button:active{transform:scale(.97)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:0 2px 10px #0002;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .card h2{font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
 #idle{padding:9px 14px;font-size:14px}
-.sec-name{font-size:16px;font-weight:600;display:flex;align-items:center;gap:10px}
-.sec-name small{display:block;font-size:12px;color:var(--mut);font-weight:400}
+.sec-name{font-weight:600;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
 .limit{margin-left:auto;flex:none;width:46px;height:46px;border-radius:50%;border:5px solid #d62828;background:#fff;color:#111;display:grid;place-items:center;font-weight:800;font-size:17px}
 .bar{height:6px;border-radius:9px;background:#e3e8ef;margin:8px 0;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .5s}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
 .cell{background:#f1f4f8;border-radius:10px;padding:6px 8px}
 .cell{min-width:0;white-space:nowrap}.cell span{display:block;font-size:11px;color:var(--mut);white-space:normal}.cell small{font-size:12px;color:var(--mut);margin-left:2px}
 .cell b{font-size:22px;font-variant-numeric:tabular-nums}
 .cell.big b{font-size:34px;line-height:1.05}
-#act{padding:8px 10px}#act .sec-name{font-size:14px}#act .sec-name small{font-size:11px}#act .bar{height:4px;margin:6px 0}#act .grid{gap:6px}#act .cell{padding:4px 6px;border-radius:8px}#act .cell b,#act .cell.big b{font-size:20px;line-height:1.15}#act .extra{font-size:11px;margin-top:5px}
+#act{padding:8px 10px}#act .sec-name{font-size:14px}#act .bar{height:4px;margin:6px 0}#act .grid{gap:6px}#act .cell{padding:4px 6px;border-radius:8px}#act .cell b,#act .cell.big b{font-size:20px;line-height:1.15}
+#aRecCell:not(.slow) b{display:block;text-align:center}
 .cell.slow{background:#fdeaea}.cell.slow span,.cell.slow b{color:var(--bad)}
 .ok b.v{color:var(--ok)}.warn b.v{color:var(--warn)}.over b.v{color:var(--bad)}
 .card.over{border-color:var(--bad);box-shadow:0 0 0 2px #d9302555 inset,0 2px 10px #0002}
 .extra{display:flex;gap:14px;font-size:12px;color:var(--mut);margin-top:6px}
 .extra b{color:var(--tx);font-variant-numeric:tabular-nums}
 .mut{color:var(--mut);font-size:14px}
-.result{border-left:4px solid var(--ok)}.result.over{border-left-color:var(--bad)}
 /* скорост като в навигация */
 .spdw{position:fixed;left:calc(var(--sl) + 12px);bottom:calc(var(--sb) + 86px);z-index:3;display:flex;align-items:flex-end;gap:8px}
 .spd{width:92px;height:92px;border-radius:50%;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;
   box-shadow:0 3px 12px #0005;border:4px solid #fff;transition:background .3s,color .3s}
 .spd b{font-size:38px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 .spd span{font-size:11px;color:#555}
-.spd.limover,html.dark .spd.limover{background:#b71c1c;border-color:#fff;color:#fff}.spd.limover span{color:#fff}
+.spd.limover,html.dark .spd.limover,.spd[data-average="over"],html.dark .spd[data-average="over"]{background:#b71c1c;border-color:#fff;color:#fff}.spd[data-average="ok"],html.dark .spd[data-average="ok"]{background:#08783e;border-color:#fff;color:#fff}.spd.limover span,.spd[data-average] span,html.dark .spd[data-average] span{color:#fff}
 @media(prefers-reduced-motion:no-preference){
-  .spd.limover{animation:speed-warning-pulse 1.4s ease-out infinite}
+  .spd.limover:not([data-average="ok"]),.spd[data-average="over"]{animation:speed-warning-pulse 1.4s ease-out infinite}
   @keyframes speed-warning-pulse{
     from{box-shadow:0 0 0 2px rgba(183,28,28,.8),0 3px 12px #0005}
     to{box-shadow:0 0 0 13px rgba(183,28,28,0),0 3px 12px #0005}
@@ -177,7 +176,7 @@ html.dark .list div,html.dark .sg{border-color:#3d4a6b}
 html.dark .tabs button.on{background:#1a3a66;color:#8ab4f8}
 html.dark .spd{background:#26314f;color:#e8eaed;border-color:#3d4a6b}
 
-html.dark .spd:not(.limover) span,html.dark .maplibregl-popup-close-button{color:#a3adb8}
+html.dark .spd:not(.limover):not([data-average]) span,html.dark .maplibregl-popup-close-button{color:#a3adb8}
 html.dark .maplibregl-ctrl-attrib{background:#26314fcc!important;color:#a3adb8}
 html.dark .maplibregl-ctrl-attrib a{color:#c8ccd0}
 html.dark .maplibregl-ctrl-icon{filter:invert(1)}
@@ -265,17 +264,14 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
   <div class="card" id="idle"><div id="nearest" class="mut">Натисни „Старт“, за да започне следенето.</div></div>
   <button id="installEntry" type="button" data-install hidden>↓ Инсталирай приложението</button>
   <div class="card" id="act" hidden>
-    <div class="sec-name"><div><small><span id="aRoad"></span><span id="aLim" hidden></span></small><span id="aName"></span></div></div>
+    <div class="sec-name" id="aName"></div>
     <div class="bar"><i id="aBar"></i></div>
     <div class="grid">
       <div class="cell big" id="aAvgCell"><span>Твоята средна</span><b class="v" id="aAvg">–</b></div>
-      <div class="cell" id="aRecCell"><span>Препоръчителна средна до края</span><b id="aRec">–</b></div>
+      <div class="cell" id="aRecCell"><span>Препоръчителна скорост</span><b id="aRec">–</b></div>
       <div class="cell"><span>Остават</span><b id="aRem">–</b><small>км</small></div>
     </div>
-    <div class="extra"><span>Очаквана средна: <b id="aPred">–</b></span><span>Време: <b id="aTime">–</b></span></div>
-    <p class="mut" id="aNote" style="margin-top:6px;font-size:12px"></p>
   </div>
-  <div class="card result" id="res" hidden></div>
   <div id="streetWeather"><div id="streetForecast"></div><div id="streetWarnings"></div><div id="streetRisks"></div></div>
 </div>
 
@@ -403,25 +399,25 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
 <div class="toast" id="toast"></div>
 
 </div>
-<script defer src="install.js?v=2026.12.08-5"></script>
-<script defer src="viewport.js?v=2026.12.08-5"></script>
-<script defer src="towns.js?v=2026.12.08-5"></script>
-<script defer src="data.js?v=2026.12.08-5"></script>
-<script defer src="roadlim.js?v=2026.12.08-5"></script>
+<script defer src="install.js?v=2026.12.08-6"></script>
+<script defer src="viewport.js?v=2026.12.08-6"></script>
+<script defer src="towns.js?v=2026.12.08-6"></script>
+<script defer src="data.js?v=2026.12.08-6"></script>
+<script defer src="roadlim.js?v=2026.12.08-6"></script>
 <script defer src="eu-cameras.js"></script>
-<script defer src="cameras.js?v=2026.12.08-5"></script>
-<script defer src="geometry.js?v=2026.12.08-5"></script>
-<script defer src="direction-geometry.js?v=2026.12.08-5"></script>
+<script defer src="cameras.js?v=2026.12.08-6"></script>
+<script defer src="geometry.js?v=2026.12.08-6"></script>
+<script defer src="direction-geometry.js?v=2026.12.08-6"></script>
 <script defer src="eu-tracks.js"></script>
-<script defer src="core.js?v=2026.12.08-5"></script>
-<script defer src="app.js?v=2026.12.08-5"></script>
+<script defer src="core.js?v=2026.12.08-6"></script>
+<script defer src="app.js?v=2026.12.08-6"></script>
 <script defer src="lib/maplibre-gl.js?v=45a9b07a9189"></script>
 <script defer src="feed-areas.js"></script>
-<script defer src="weather-zones.js?v=2026.12.08-5"></script>
-<script defer src="weather.js?v=2026.12.08-5"></script>
-<script defer src="google-driving.js?v=2026.12.08-5"></script>
-<script defer src="map.js?v=2026.12.08-5"></script>
-<script defer src="navcore.js?v=2026.12.08-5"></script>
-<script defer src="nav.js?v=2026.12.08-5"></script>
+<script defer src="weather-zones.js?v=2026.12.08-6"></script>
+<script defer src="weather.js?v=2026.12.08-6"></script>
+<script defer src="google-driving.js?v=2026.12.08-6"></script>
+<script defer src="map.js?v=2026.12.08-6"></script>
+<script defer src="navcore.js?v=2026.12.08-6"></script>
+<script defer src="nav.js?v=2026.12.08-6"></script>
 </body>
 </html>

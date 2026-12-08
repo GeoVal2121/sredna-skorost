@@ -20,7 +20,7 @@ const elements=new Map();
 function element(id){
   if(!elements.has(id)){
     const classes=new Set();
-    elements.set(id,{style:{},classes,classList:{toggle:(k,on)=>on?classes.add(k):classes.delete(k)}});
+    elements.set(id,{style:{},dataset:{},classes,classList:{toggle:(k,on)=>on?classes.add(k):classes.delete(k)}});
   }
   return elements.get(id);
 }
@@ -50,13 +50,18 @@ for(const sec of churek){
   assert.equal(state.status,'ok');
   assert(state.rec>111 && state.rec<=140);
 }
-const restore=source.slice(source.indexOf('  var last = store.get("last"'),source.indexOf('  if (/demo/.test'));
-for(const [saved,expected] of [[{limit:106},'card result'],[{over:true},'card result over']]){
-  const result={};
-  vm.runInNewContext(restore,{$:()=>result,r0:Math.round,store:{get:()=>({...saved,avg:111,t:Date.now()})}});
-  assert.equal(result.className,expected);
+assert(!fs.readFileSync('index.html','utf8').includes('id="res"'));
+assert(!source.includes('store.get("last"'));
+Object.assign(section.sec,{limit:140,roadName:'АМ „Тракия“',from:'Вакарел',to:'Ихтиман'});
+Object.assign(section,{rec:139,predicted:144});
+for(const average of [127,140,146,140,127]){
+  section.avg=average;
+  field.render(Date.now());
+  assert.equal(element('aRec').textContent,average>140?139:'–');
+  assert.equal(element('aRecCell').className,average>140?'cell slow':'cell');
+  assert.equal(element('spdBox').dataset.average,average>140?'over':'ok');
+  assert.equal(element('aAvg').textContent,average);
 }
-console.log('PASS Churek average and old saved limit after reload');
 const words=[];
 Object.assign(field,{warnedRoadLimit:null,beep:()=>{},say:text=>words.push(text)});
 section.sec.limit=140;
@@ -67,7 +72,7 @@ for(limit of [140,90]){
   for(let i=0;i<2;i++)field.roadLimit({t:Date.now()},false);
   assert.equal(element('spdBox').classes.has('limover'),limit===90);
   assert.equal(element('act').className,'card');
-  assert.match(element('aLim').textContent,/140/);
+  assert.equal(element('aName').textContent,'АМ „Тракия“ · Вакарел → Ихтиман');
   assert.equal(words.length,limit===90?1:0);
   if(words.length)assert.match(words[0],/90/);
 }
@@ -78,7 +83,9 @@ assert.match(words[0],/лимит за средната скорост 140/);
 assert.match(words[0],/Препоръчителна средна скорост до края 113/);
 section.sec.limit=null;
 field.render(Date.now());
-assert(element('aLim').hidden && element('aRecCell').hidden);
+assert.equal(element('aName').textContent,'АМ „Тракия“ · Вакарел → Ихтиман');
+assert.equal(element('spdBox').dataset.average,undefined);
+assert.equal(element('aRec').textContent,'–');
 words.length=0;
 field.onEvent({type:'enter',sec:section.sec});
 assert.doesNotMatch(words[0],/лимит|ограничение|препоръчителна/i);
