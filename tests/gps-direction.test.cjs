@@ -53,6 +53,7 @@ near(core.dist(base,late.p),0); // One fix cannot establish steady travel.
 const sample=q.state().anim.sampleTime;
 now=1000;
 q.onFix(fix(10,{heading:90,speed:10,t:sample+1000}),east(10));
+assert(core.dist(q.animPos(now+400).p,q.animPos(now+500).p)>0.1,'steady travel should still interpolate between the measured fixes');
 near(core.dist(east(10),q.animPos(now+3000).p),3.5);
 now+=1000;
 q.onFix(fix(15,{heading:90,speed:0,t:sample+2000}),null);

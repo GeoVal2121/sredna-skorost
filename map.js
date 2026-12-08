@@ -282,7 +282,20 @@
       var source=map && map.getSource("cams");
       if(source)source.setData(camsGeo());
     }
-    map.on("moveend",function(){refreshCameraView();if(ready)updateEuropeCameras();});
+    var lastCameraRefresh = -Infinity, cameraRefreshTimer;
+    function refreshVisibleCameras(){
+      clearTimeout(cameraRefreshTimer);
+      cameraRefreshTimer = null;
+      lastCameraRefresh = performance.now();
+      refreshCameraView();
+      if (ready) updateEuropeCameras();
+    }
+    map.on("moveend",function(e){
+      var wait = 250 - (performance.now() - lastCameraRefresh);
+      if (e.followFrame && wait > 0) {
+        if (cameraRefreshTimer == null) cameraRefreshTimer = setTimeout(refreshVisibleCameras, wait);
+      } else refreshVisibleCameras();
+    });
     window.addEventListener('eu-cameras-loaded',refreshCameraView);
     map.on("zoomend", updateEuropeCameras);
     map.on("click",["eu-camera-overview","eu-camera-border"],function(e){
@@ -481,7 +494,13 @@
         if (z < 12) opt.zoom = 15;
         else if (target !== null && Math.abs(target - z) > 0.01) opt.zoom = z + (target - z) * 0.03;
       }
-      map.jumpTo(opt);
+      var center = map.getCenter(), padding = map.getPadding();
+      if (Math.abs(center.lng - opt.center[0]) > 1e-8 || Math.abs(center.lat - opt.center[1]) > 1e-8 ||
+          Math.abs(((map.getBearing() - opt.bearing + 540) % 360) - 180) > 0.01 ||
+          Math.abs(map.getPitch() - opt.pitch) > 0.01 || opt.zoom != null ||
+          padding.top !== opt.padding.top || padding.bottom !== opt.padding.bottom) {
+        map.jumpTo(opt, {followFrame:true});
+      }
     }
     // анимира докато има движение; спира, ако GPS мълчи над 3 сек.
     if (c.t < 1 || now - anim.lastFix < 3000) raf = requestAnimationFrame(frame);
@@ -589,7 +608,7 @@
       Math.abs(((hh - anim.course + 540) % 360) - 180) <= 12 && interval > 0 && interval <= 2;
     anim.horizon = steady && age < 0.35 ? Math.min(0.35, interval) : 0;
     anim.sampleTime = fix.t; anim.course = hh;
-    anim.dur = stopped ? 1 : 100;
+    anim.dur = stopped ? 1 : steady ? Math.min(550, Math.max(100, interval * 550)) : 100;
     anim.from = cur.p; anim.h0 = cur.h; anim.to = p; anim.h1 = heading; anim.t0 = now;
     anim.v = accurate && hasHeading && Number.isFinite(speed) && !stopped ? speed : 0; anim.vh = heading; anim.lastFix = now;
     anim.age = age;

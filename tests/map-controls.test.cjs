@@ -21,6 +21,7 @@ Object.assign(ctx,{follow:true,touching:false,hasHeading:true,car:{setLngLat(){r
   requestAnimationFrame:()=>1,raf:null,camBearing:null,window:{},userZoomUntil:0});
 ctx.App.tracker=()=>({speed:6});
 ctx.map={getCanvas:()=>({clientHeight:750}),getPitch:()=>0,getZoom:()=>15,getBearing:()=>30,
+  getCenter:()=>({lat:42,lng:23}),getPadding:()=>({top:0,bottom:0}),
   jumpTo:o=>camera=o,stop:()=>stopped++};
 vm.runInContext(source.slice(source.indexOf('  function pad()'),source.indexOf('  var ROADS =')),ctx);
 ctx.App.cfg.headUp=true;ctx.frame();assert.equal(camera.bearing,90,'slow travel must point forward');
@@ -32,6 +33,13 @@ ctx.hasHeading=true;
 vm.runInContext(source.slice(source.indexOf('  function recenter()'),source.indexOf('  function refresh()')),ctx);
 ctx.recenter();assert.equal(stopped,1);ctx.frame();assert.equal(camera.bearing,180,'recenter cannot leave follow locked behind moveend');
 console.log('PASS: forward camera at low speed, turns, stop, north-up, unknown bearing, recenter resume');
+const settledMap=Object.assign({},ctx.map,{
+  getCenter:()=>({lat:camera.center[1],lng:camera.center[0]}),
+  getBearing:()=>camera.bearing,getPadding:()=>camera.padding,
+  jumpTo(){assert.fail('settled camera must not trigger another map movement')}
+});
+const originalMap=ctx.map;
+ctx.map=settledMap;ctx.frame();ctx.map=originalMap;
 
 ctx.SSCore=require('../core.js');
 const street=[42.66,23.28];
