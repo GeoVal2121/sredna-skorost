@@ -170,6 +170,7 @@ button:disabled{opacity:.5}
 html.dark{--bg:#1e2740;--panel:#26314ff2;--line:#3d4a6b;--tx:#e8eaed;--mut:#a3adb8;color-scheme:dark}
 html.dark #map{background:#1e2740}
 html.dark .sheet>div,html.dark .srch,html.dark .searchBtn,html.dark .maplibregl-popup-content{background:#26314f}
+html.dark #aAvgCell.over #aAvg,html.dark #aRecCell.slow #aRec{color:#fff;-webkit-text-stroke:2px #ff5757;paint-order:stroke fill}
 html.dark .cell.slow{background:#5a2a33}html.dark .cell,html.dark .row select,html.dark .row input,html.dark .tag,html.dark .srow input,html.dark .sg .ico,html.dark .aform input,html.dark .tabs button{background:#303c5c;color:var(--tx)}
 html.dark .bar{background:#3d4a6b}
 html.dark .list div,html.dark .sg{border-color:#3d4a6b}
@@ -268,7 +269,7 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
     <div class="bar"><i id="aBar"></i></div>
     <div class="grid">
       <div class="cell big" id="aAvgCell"><span>Твоята средна</span><b class="v" id="aAvg">–</b></div>
-      <div class="cell" id="aRecCell"><span>Препоръчителна скорост</span><b id="aRec">–</b></div>
+      <div class="cell" id="aRecCell"><span>Намали до</span><b id="aRec">–</b></div>
       <div class="cell"><span>Остават</span><b id="aRem">–</b><small>км</small></div>
     </div>
   </div>
@@ -400,25 +401,25 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
 <div class="toast" id="toast"></div>
 
 </div>
-<script defer src="install.js?v=2026.12.08-10"></script>
-<script defer src="viewport.js?v=2026.12.08-10"></script>
-<script defer src="towns.js?v=2026.12.08-10"></script>
-<script defer src="data.js?v=2026.12.08-10"></script>
-<script defer src="roadlim.js?v=2026.12.08-10"></script>
+<script defer src="install.js?v=2026.12.08-11"></script>
+<script defer src="viewport.js?v=2026.12.08-11"></script>
+<script defer src="towns.js?v=2026.12.08-11"></script>
+<script defer src="data.js?v=2026.12.08-11"></script>
+<script defer src="roadlim.js?v=2026.12.08-11"></script>
 <script defer src="eu-cameras.js"></script>
-<script defer src="cameras.js?v=2026.12.08-10"></script>
-<script defer src="geometry.js?v=2026.12.08-10"></script>
-<script defer src="direction-geometry.js?v=2026.12.08-10"></script>
+<script defer src="cameras.js?v=2026.12.08-11"></script>
+<script defer src="geometry.js?v=2026.12.08-11"></script>
+<script defer src="direction-geometry.js?v=2026.12.08-11"></script>
 <script defer src="eu-tracks.js"></script>
-<script defer src="core.js?v=2026.12.08-10"></script>
-<script defer src="app.js?v=2026.12.08-10"></script>
+<script defer src="core.js?v=2026.12.08-11"></script>
+<script defer src="app.js?v=2026.12.08-11"></script>
 <script defer src="lib/maplibre-gl.js?v=45a9b07a9189"></script>
 <script defer src="feed-areas.js"></script>
-<script defer src="weather-zones.js?v=2026.12.08-10"></script>
-<script defer src="weather.js?v=2026.12.08-10"></script>
-<script defer src="google-driving.js?v=2026.12.08-10"></script>
-<script defer src="map.js?v=2026.12.08-10"></script>
-<script defer src="navcore.js?v=2026.12.08-10"></script>
-<script defer src="nav.js?v=2026.12.08-10"></script>
+<script defer src="weather-zones.js?v=2026.12.08-11"></script>
+<script defer src="weather.js?v=2026.12.08-11"></script>
+<script defer src="google-driving.js?v=2026.12.08-11"></script>
+<script defer src="map.js?v=2026.12.08-11"></script>
+<script defer src="navcore.js?v=2026.12.08-11"></script>
+<script defer src="nav.js?v=2026.12.08-11"></script>
 </body>
 </html>
