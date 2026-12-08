@@ -8,6 +8,35 @@ tracker.feed(fix(20));assert.equal(tracker.speed,72);assert(tracker.speedValid&&
 tracker.feed(fix(null,1,70));assert(!tracker.speedValid);
 tracker.reset();tracker.feed(fix(null));assert(!tracker.speedValid,'first position cannot supply speed');
 tracker.feed(fix(0));assert(tracker.speedValid);assert.equal(tracker.speed,0);
+for (const interval of [250, 3000, 4000]) {
+  const car = new C.Tracker({points:{},sections:[]});
+  for (let i=0;i<8;i++) {
+    car.feed({lat:i*interval/1000*10/111195,lon:0,t:t+i*interval,speed:null,acc:2});
+    if (i*interval >= 500) {
+      assert(car.speedValid && car.speedEstimated);
+      assert.equal(Math.round(car.speed),36);
+    }
+  }
+  car.feed({lat:0,lon:0,t:t+8*interval,speed:0,acc:2});
+  assert.equal(car.speed,0); assert(!car.speedEstimated);
+}
+// A straight motorway with alternating lateral GPS errors used to read 162 at a constant 150.
+{
+  const sec={fromKey:'start',toKey:'end',L:20,limit:140};
+  const car=new C.Tracker({points:{end:{p:[0.18,0],src:'osm'}},sections:[]});
+  let metres=0, previous=150;
+  for(let second=0;second<=61;second++){
+    const current=second===61?132:150;
+    if(second)metres+=(current+previous)/7.2;
+    car.feed({lat:metres/111195,lon:(second%2?8.5:-8.5)/111195,t:second*1000,speed:current/3.6,acc:10});
+    if(!second)car.adopt(sec,0,0,false);
+    previous=current;
+    if(second>=60){
+      assert.equal(Math.round(car.speed),current);
+      assert(Math.abs(car.activeState(second*1000).avg-metres*3.6/second)<1e-8);
+    }
+  }
+}
 const source=fs.readFileSync('app.js','utf8'),display={};const context={tracker,demoTimer:null,Date,$:()=>display,r0:Math.round};vm.createContext(context);
 const line=source.split('\n').find(l=>l.includes('$("spd").textContent = tracker.last'));
 tracker.last.t=Date.now();vm.runInContext(line,context);assert.equal(display.textContent,'0');

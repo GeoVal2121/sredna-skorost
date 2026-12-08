@@ -49,9 +49,22 @@ q.reset();q.onFix(fix(0,{heading:90,speed:10}),base);
 assert(q.state().anim.path,'confirmed route follows its geometry');
 const early=q.animPos(2000),late=q.animPos(60000);
 assert(core.dist(early.p,late.p)<0.01,'no fabricated 60-second tunnel motion');
-near(core.dist(base,late.p),15);
+near(core.dist(base,late.p),0); // One fix cannot establish steady travel.
+const sample=q.state().anim.sampleTime;
+now=1000;
+q.onFix(fix(10,{heading:90,speed:10,t:sample+1000}),east(10));
+near(core.dist(east(10),q.animPos(now+3000).p),3.5);
+now+=1000;
+q.onFix(fix(15,{heading:90,speed:0,t:sample+2000}),null);
+near(core.dist(east(15),q.animPos(now+2000).p),0);
+now=0;
 q.reset();q.onFix(fix(0,{heading:90,speed:10}),null);
 assert.equal(q.state().anim.path,null,'stale route ignored when off route');
+q.reset();q.onFix(fix(0,{heading:90,speed:131/3.6}),null);
+assert(core.dist(q.animPos(1500).p,base)<0.1,'without confirmed road geometry, a motorway-speed marker must stay at the GPS fix');
+features=[road([east(-50),east(50)]),road([[42+8/111320,23],[42+10/111320,east(50)[1]]])];
+const candidate=q.roadSnap([42+7/111320,23],90,5);
+assert(candidate && core.dist(candidate.pt,[42+7/111320,23])<=5);
 const corner=[base,east(5),[42+30/111320,east(5)[1]]];
 near(q.along(corner,10).h,0);near(q.along([base,base,east(10)],0).h,90);
 // A new fix beyond a bend must not pull the marker diagonally across the corner.
@@ -73,7 +86,7 @@ const app=read('app.js'), gps={}, feeds=[];
 const ingress={lastFix:null,lastRecv:0,demoTimer:null,tracker:{last:null,feed:f=>{feeds.push(f);return[]},speed:0},
   $:()=>gps,SSCore:core,r0:Math.round,Date,cfg:{cams:false},onEvent(){},render(){},roadLimit(){},recover(){},saveAct(){},store:{get(){},set(){}},window:{}};
 vm.createContext(ingress);vm.runInContext(app.slice(app.indexOf('  function onFix(fix)'),app.indexOf('  function start()')),ingress);
-for(const bad of [{acc:200},{acc:NaN},{lat:NaN},{lon:181},{t:Date.now()-10000}]) ingress.onFix({...fix(0),...bad});
+for(const bad of [{t:Date.now()-3500},{acc:200},{acc:NaN},{lat:NaN},{lon:181},{t:Date.now()-10000}]) ingress.onFix({...fix(0),...bad});
 assert.equal(feeds.length,0);ingress.onFix(fix(0));assert.equal(feeds.length,1);
 ingress.tracker.last={p:base,t:Date.now()};ingress.lastFix=fix(0);
 ingress.onFix(fix(0,{t:ingress.tracker.last.t}));assert.equal(feeds.length,1);

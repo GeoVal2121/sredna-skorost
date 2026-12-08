@@ -416,7 +416,7 @@
   }
 
   // ---------- плавно движение: стрелката и камерата се интерполират между GPS точките ----------
-  // без закъснение: стрелката се плъзга ~0,35 с към новата точка и продължава напред със скоростта и посоката (до 1,2 с без нов сигнал)
+  // Interpolate to a measured point; only steady, fresh fixes permit short forward motion.
   var anim = { from: null, to: null, h0: 0, h1: 0, t0: 0, dur: 350, lastFix: 0, v: 0, vh: 0, age: 0, path: null, dr: false }, raf = null, camBearing = null;
   function ahead(p, h, d) {
     var r = h * Math.PI / 180;
@@ -434,18 +434,17 @@
     return { p: path[0], h: null };
   }
   // позиция на стрелката: плъзгане към новата точка + напред по скоростта, като се добавя и закъснението на точката (age);
-  // Предвижда най-много 1,5 с; без нов GPS спира, вместо да измисля движение в тунел.
   function animPos(now) {
     var t = Math.min(1, (now - anim.t0) / anim.dur), f = anim.from, g = anim.to, h1 = anim.h1;
     var dt = (now - anim.t0) / 1000 + anim.age;
-    anim.dr = dt > 1.5;
+    anim.dr = dt > 3;
     if (anim.path && anim.v > 0.7) {
-      var predicted = anim.v * Math.min(dt, 1.5);
+      var predicted = anim.v * Math.min(dt, anim.horizon);
       var a = along(anim.path, anim.bridge != null ? (anim.bridge + predicted) * t : predicted);
       if (anim.bridge != null) return { p: a.p, h: lerpAngle(anim.h0, a.h == null ? h1 : a.h, t), t: t };
       g = a.p; if (a.h != null) h1 = a.h;
     }
-    else if (anim.v > 0.7) g = ahead(g, anim.vh, anim.v * Math.min(1.5, dt));
+    else if (anim.v > 0.7 && anim.v < 2) g = ahead(g, anim.vh, anim.v * Math.min(dt, anim.horizon));
     return { p: [f[0] + (g[0] - f[0]) * t, f[1] + (g[1] - f[1]) * t], h: lerpAngle(anim.h0, h1, t), t: t };
   }
   function pad() { return { top: Math.round(map.getCanvas().clientHeight * 0.5), bottom: 100, left: 0, right: 0 }; } // стрелката в долната трета
@@ -511,7 +510,7 @@
         var line = ll.map(function (x) { return [x[1], x[0]]; });
         for (var i = 1; i < line.length; i++) {
           var r = proj(p, line[i - 1], line[i]), pen = 0;
-          if (r.d > 20) continue;
+          if (r.d > (limit || 20)) continue;
           if (h != null) { var diff = Math.abs(((bearingDeg(line[i - 1], line[i]) - h) % 360 + 540) % 360 - 180); if (diff > 50 && diff < 130) continue; pen = Math.min(diff, 180 - diff) / 5; }
           if (!best || r.d + pen < best.s) best = { s: r.d + pen, pt: r.q, line: line, i: i, t: r.t };
         }
@@ -583,9 +582,17 @@
         prefix.push(end);
       }
     }
+    var interval = (fix.t - anim.sampleTime) / 1000;
+    var age = Math.max(0, (Date.now() - fix.t) / 1000);
+    var steady = anim.to && accurate && !anim.uncertain && hh != null && anim.course != null &&
+      Number.isFinite(speed) && anim.v > 0.7 && Math.abs(speed - anim.v) <= 1.5 &&
+      Math.abs(((hh - anim.course + 540) % 360) - 180) <= 12 && interval > 0 && interval <= 2;
+    anim.horizon = steady && age < 0.35 ? Math.min(0.35, interval) : 0;
+    anim.sampleTime = fix.t; anim.course = hh;
+    anim.dur = stopped ? 1 : 100;
     anim.from = cur.p; anim.h0 = cur.h; anim.to = p; anim.h1 = heading; anim.t0 = now;
     anim.v = accurate && hasHeading && Number.isFinite(speed) && !stopped ? speed : 0; anim.vh = heading; anim.lastFix = now;
-    anim.age = fix.t ? Math.max(0, Math.min(1.5, (Date.now() - fix.t) / 1000)) : 0;
+    anim.age = age;
     anim.path = path; anim.uncertain = !accurate;
     if (accurate && window.SSGoogle && SSGoogle.active()) SSGoogle.move(p,hasHeading?heading:0);
     if (!raf) raf = requestAnimationFrame(frame);

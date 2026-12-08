@@ -80,7 +80,7 @@
     this.reset();
   }
   Tracker.prototype.reset = function () {
-    this.last = null; this.odo = 0; this.speed = 0; this.speedValid = false; this.speedEstimated = false;
+    this.speedAnchor = null; this.last = null; this.odo = 0; this.speed = 0; this.speedValid = false; this.speedEstimated = false;
     this.near = {}; this.prevD = {}; this.cands = []; this.active = null; this.announced = {};
     this.lastOver = -1e12;
   };
@@ -91,20 +91,38 @@
     var ev = [], p = [fix.lat, fix.lon], self = this;
     if (fix.acc != null && fix.acc > 100) return ev; // твърде неточна позиция
     var v = Number.isFinite(fix.speed) && fix.speed >= 0 && fix.speed < 90 ? fix.speed : null;
-    this.speedEstimated = false;
+    var nativeSpeed = v;
+    var estimated = false;
     if (this.last) {
       var dt = (fix.t - this.last.t) / 1000;
       if (dt <= 0) return ev;
       var dd = dist(this.last.p, p);
-      if (dd / dt < 90) this.odo += dd; // отсейва скокове над ~320 км/ч
-      // A position delta is an interval average, never a current speed after a long gap.
-      if (v == null && dt >= 0.5 && dt <= 2.5 && fix.acc <= 20 && this.last.acc <= 20 && dd / dt < 90) {
-        v = dd / dt; this.speedEstimated = true;
+      // For consecutive native speed samples, GPS position jitter is not distance travelled.
+      if (dt <= 5 && this.last.nativeSpeed != null && nativeSpeed != null) {
+        this.odo += (this.last.nativeSpeed + nativeSpeed) * 0.5 * dt;
+      } else if (dd / dt < 90) {
+        this.odo += dd;
       }
+      if (v == null && Number.isFinite(fix.acc) && fix.acc <= 20 && Number.isFinite(this.last.acc) && this.last.acc <= 20) {
+        var anchor = this.speedAnchor || this.last;
+        var seconds = (fix.t - anchor.t) / 1000;
+        if (seconds < 0.5) {
+          this.speedAnchor = anchor;
+          if (this.speedEstimated) { v = this.speed / 3.6; estimated = true; }
+        } else {
+          var metres = anchor === this.last ? dd : dist(anchor.p, p);
+          if (seconds <= 5 && metres / seconds < 90) {
+            v = metres <= Math.max(anchor.acc, fix.acc) ? 0 : metres / seconds;
+            estimated = true;
+          }
+          this.speedAnchor = estimated && v === 0 && seconds < 4 ? anchor : null;
+        }
+      } else this.speedAnchor = null;
     }
+    this.speedEstimated = estimated;
     this.speedValid = v != null;
     this.speed = (v || 0) * 3.6;
-    this.last = { p: p, t: fix.t, acc: fix.acc };
+    this.last = { p: p, t: fix.t, acc: fix.acc, nativeSpeed: nativeSpeed };
 
     var pts = this.m.points, k;
     for (k in pts) {
