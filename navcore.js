@@ -215,11 +215,11 @@
     rows.forEach(function (r) {
       if (type && r[2] !== type) return;
       var names = [r[0].toLowerCase(), r[1].toLowerCase()];
-      if (!names.some(function (n) { return n.startsWith(q); })) return;
+      if (!names.some(function (n) { return n.includes(q); })) return;
       matches.push({ main: r[2] + " " + r[0], raw: r[0], sub: "общ. " + r[3] + " · обл. " + r[4] + (r[7] ? " · ЕКАТТЕ " + r[7] : ""),
         p: [r[5], r[6]], country: "bg", ico: "◉", kind: "place", rank: names.includes(q) ? -2 : r[2] === "гр." ? 0 : 0.5 });
     });
-    return sortResults(matches).slice(0, 15);
+    return sortResults(matches);
   }
   // Nominatim (addressdetails=1, accept-language=bg)
   function fmtNominatim(it) {
