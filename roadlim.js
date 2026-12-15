@@ -1,6 +1,6 @@
 // Ограничение на скоростта на пътя, по който се движите.
 // Данни: lim/*.json – ограниченията от OpenStreetMap за България, свалени предварително (плочки 0,5°).
-// Без данни: магистрала 140; обикновен път в/извън населено място 50/90; иначе без знак.
+// Общи правила само при разпозната държава и подходящ път.
 (function (root) {
   function dist(a, b) {
     var k = Math.cos((a[0] + b[0]) * Math.PI / 360), dy = (b[0] - a[0]) * 111320, dx = (b[1] - a[1]) * 111320 * k;
@@ -41,7 +41,7 @@
     });
     if (!best) return undefined;
     if (heading == null && !best.w.one && best.w.f !== best.w.b) return null;
-    return (best.fwd ? best.w.f : best.w.b) || (generalLimit && best.w.roadClass ? generalLimit(best.w.roadClass) : null);
+    return (best.fwd ? best.w.f : best.w.b) || (generalLimit && best.w.roadClass ? generalLimit(best.w.roadClass,best.w) : null);
   }
 
   // плочката под позицията (и съседната, ако сте на по-малко от ~5 км от ръба) се зарежда при нужда и остава в паметта
@@ -84,7 +84,7 @@
   var regionalTiles = new Map();
   function regionalKey(p) { return Math.floor(p[0]*20)+','+Math.floor(p[1]*20); }
   function regionalWays(p, onReady) {
-    if (p[0]<30 || p[0]>=87 || p[1]<-36 || p[1]>=78) return null;
+    if (p[0]<30 || p[0]>=87 || p[1]<-36 || p[1]>=88) return null;
     var key=regionalKey(p), cached=regionalTiles.get(key);
     if (cached && Date.now()<cached.retry) return cached.ways || null;
     if (regionalTiles.size>=24) regionalTiles.delete(regionalTiles.keys().next().value);
@@ -96,7 +96,10 @@
         regionalTiles.set(key,{ways:ways,retry:Date.now()+(ways.length?86400000:60000)});
         if(onReady)onReady();
       })
-      .catch(function(){regionalTiles.set(key,{retry:Date.now()+15000});});
+      .catch(function(){
+        regionalTiles.set(key,{ways:[],retry:Date.now()+15000});
+        if(onReady)onReady();
+      });
     return null;
   }
   function waysAt(p) {
@@ -117,25 +120,111 @@
     return ways;
   }
 
+  // Лек автомобил без ремарке, нормални условия. В града / извън / магистрала.
+  // null: няма единна стойност или правилото изисква още данни.
+  var rules = {
+    AL:[40,80,130], AD:[50,null,null], AM:[60,90,110], AT:[50,100,130], AZ:[60,90,110],
+    BY:[60,90,120], BE:[null,null,120], BA:[50,80,130], BG:[50,90,140], HR:[50,90,130],
+    CY:[50,80,100], CZ:[50,90,130], DK:[50,80,130], EE:[50,90,null], FI:[50,80,null],
+    FR:[50,80,130], GE:[60,90,110], DE:[50,100,null], GR:[30,90,130], HU:[50,90,130],
+    IS:[50,null,null], IE:[50,null,120], IT:[50,90,130], KZ:[60,100,null], XK:[50,80,130],
+    LV:[50,90,null], LI:[50,80,null], LT:[50,null,null], LU:[50,90,130], MT:[50,80,null],
+    MD:[50,90,null], MC:[50,null,null], ME:[50,80,130], NL:[50,80,null], MK:[50,80,130],
+    NO:[50,80,null], PL:[50,90,140], PT:[50,90,120], RO:[50,90,130], RU:[60,90,110],
+    SM:[null,null,null], RS:[50,80,130], SK:[50,90,130], SI:[50,90,130], ES:[null,90,120],
+    SE:[50,70,110], CH:[50,80,120], TR:[50,90,null], UA:[50,90,130], GB:[48.28,96.56,112.65],
+    VA:[null,null,null]
+  };
+  function countryAt(x,y,strict) {
+    var areas = root.SS_ROAD_AREAS;
+    if (!areas) return root.SSWeather && root.SSWeather.countryAt(x,y)==='bulgaria' ? 'BG' : '';
+    for (var a of areas) {
+      if (x<a[1] || y<a[2] || x>a[3] || y>a[4]) continue;
+      if (!a.rings) a.rings=a[5].map(decode);
+      var inside=false;
+      for (var ring of a.rings) {
+        for (var i=0,j=ring.length-1;i<ring.length;j=i++) {
+          var u=ring[i],v=ring[j];
+          if ((u[1]>y)!==(v[1]>y) && x<(v[0]-u[0])*(y-u[1])/(v[1]-u[1])+u[0]) inside=!inside;
+        }
+      }
+      if (inside) return a[0];
+    }
+    // Тесни проливи и пропуски в бреговата линия. Не пренасяме режим през граница.
+    if (!strict && areas.some(a=>x>=a[1] && x<=a[3] && y>=a[2] && y<=a[4])) {
+      var west=countryAt(x-.02,y,true);
+      if (west && west===countryAt(x+.02,y,true)) return west;
+    }
+    return '';
+  }
+
+  function statutory(area,cls,urban,w) {
+    var c=area.slice(0,2), rule=rules[c];
+    if (!rule) return null;
+    w=w||{};
+    if (w.regime) {
+      var parts=w.regime.split(':');
+      if (parts[0]!==c) return null;
+      if (parts[1]==='motorway') cls='motorway';
+      else if (parts[1]==='urban'||parts[1]==='rural') {
+        urban=parts[1]==='urban';
+        if (cls==='trunk') cls='primary';
+      } else if (parts[1]==='expressway') return ({BG:120,RO:120,GR:110})[c] || null;
+      else return null;
+    }
+    if (cls==='motorway') {
+      if (c==='LT') {
+        var month=Number(new Intl.DateTimeFormat('en',{timeZone:'Europe/Vilnius',month:'numeric'}).format());
+        return month>=4 && month<=10 ? 130 : 110;
+      }
+      if (c==='CZ'||c==='SK'||c==='ES') return urban===true ? (c==='SK'?90:80) : urban===false ? rule[2] : null;
+      return rule[2];
+    }
+    if (cls==='living_street' && c==='BG') return 20;
+    if (!/^(primary|secondary|tertiary|minor|residential|unclassified)$/.test(cls) || typeof urban!=='boolean') return null;
+    if (c==='BE') {
+      if (urban) return area==='BE-C'?30:area==='BE-F'||area==='BE-W'?50:null;
+      return area==='BE-F'?70:area==='BE-W'?90:null;
+    }
+    if (urban) {
+      if (area==='GB-W') return 32.19;
+      if (c==='GR'||c==='ES') {
+        if (c==='GR' && w.divided) return 50;
+        if (!w.lanes) return null;
+        if (w.one) return w.lanes>=2 ? 50 : 30;
+        if (w.lanes===2) return 30;
+        if (w.forward>=2 && w.backward>=2) return 50;
+        return null;
+      }
+      return rule[0];
+    }
+    if (c==='RO' && w.european) return 100;
+    if (c==='AD') return /^CG/.test(w.ref)?90:/^CS/.test(w.ref)?60:null;
+    if (c==='IE') return /^N/.test(w.ref)?100:/^R/.test(w.ref)?80:/^L/.test(w.ref)?60:null;
+    if (c==='IS'||c==='LT'||c==='LV') {
+      if (/^(asphalt|concrete|paved)$/.test(w.surface)) return 90;
+      if (/^(gravel|unpaved|dirt|ground|compacted|fine_gravel)$/.test(w.surface)) return c==='LT'?70:80;
+      return null;
+    }
+    if (w.divided) return ({GB:112.65,TR:110,UA:110,KZ:110,FR:110})[c] || null;
+    if (c==='DE' && (w.forward>=2 && w.backward>=2)) return null;
+    if (c==='AL' && cls==='primary') return null;
+    return rule[1];
+  }
+  var previousArea, shownGeneral=false;
   // roadAt(p) → { cls, urban } от картата (по желание)
   function feed(p, heading, kmh, roadAt, onReady) {
-    var bg = root.SSWeather && root.SSWeather.countryAt(p[1],p[0]) === 'bulgaria';
+    var area=countryAt(p[1],p[0]), bg=area==='BG';
+    if (previousArea!==area) { reset(); previousArea=area; }
     if (bg) ensure(p, onReady);
     var key = tileKey(p[0],p[1]);
     var local = bg && tiles[key] && tiles[key].cells;
     var bearing = kmh > 7 && Number.isFinite(heading) ? heading : null;
-    function generalLimit(cls) {
-      if (!bg) return null;
-      if (cls === "motorway") return 140;
-      var r = roadAt && roadAt(p);
-      if (!r) return null;
-      cls = cls || r.cls;
-      if (cls === "motorway") return 140;
-      if (/^(primary|secondary|tertiary|minor|residential|unclassified)$/.test(cls)) {
-        if (r.settlement === true) return 50;
-        if (r.settlement === false) return 90;
-      }
-      return null;
+    var general=false;
+    function generalLimit(cls,w) {
+      general=true;
+      var r = (!w?.regime || cls==='motorway') && roadAt && roadAt(p);
+      return statutory(area,cls || r?.cls,r?.settlement,w);
     }
     // undefined = няма съвпадение; null = намерен е път, но лимитът е неясен.
     var v = bg ? match(waysAt(p),p,bearing,generalLimit) : undefined;
@@ -148,19 +237,26 @@
         var ahead = [p[0]+distance*Math.cos(angle),p[1]+distance*Math.sin(angle)/Math.cos(p[0]*Math.PI/180)];
         if (regionalKey(ahead)!==regionalKey(p)) regionalWays(ahead,onReady);
       }
-      var remote = regional && match(regional,p,bearing,generalLimit);
-      if (regional && remote !== undefined) v = remote;
+      if (regional) {
+        var localGeneral=general;
+        general=false;
+        var remote=match(regional,p,bearing,generalLimit);
+        if (remote !== undefined) v=remote;
+        else general=localGeneral;
+      }
     }
-    if (bg && v === undefined && !local && fallback) v = generalLimit(null);
+    if (v === undefined && (local || (fallback && (bg || regional)))) v = generalLimit(null);
     v = v || null;
-    if (shown === null && v !== null) { shown = v; candN = 0; return shown; }
-    if (v === shown) { candN = 0; return shown; }
+    // Уточнен знак заменя общата стойност веднага, включително при асинхронно зареждане.
+    if (v === shown || (v !== null && (shown === null || (shownGeneral && !general)))) {
+      shown = v; shownGeneral = general; candN = 0; return shown;
+    }
     if (v === cand) candN++; else { cand = v; candN = 1; }
-    if (candN >= 2) { shown = v; candN = 0; }
+    if (candN >= 2) { shown = v; shownGeneral = general; candN = 0; }
     return shown;
   }
 
-  function reset() { shown = cand = null; candN = 0; }
-  var api = { feed: feed, reset: reset, match: match, way: way, decode: decode };
+  function reset() { shown = cand = null; shownGeneral = false; candN = 0; }
+  var api = { countryAt:countryAt, statutory:statutory, feed: feed, reset: reset, match: match, way: way, decode: decode };
   if (typeof module !== "undefined") module.exports = api; else root.SSRoadLim = api;
 })(this);

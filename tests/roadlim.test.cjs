@@ -85,3 +85,119 @@ test('European boundary prefetch uses the next cell only after crossing',async()
   feed(26.051);assert.equal(feed(26.051),50);
   assert.equal(requests.length,2);
 });
+
+test('European road jurisdictions independent of weather, including enclaves',()=>{
+  const c={};
+  for(const name of ['road-countries.js','roadlim.js'])vm.runInNewContext(fs.readFileSync(name,'utf8'),c);
+  const places=[["AL",19.82,41.33],
+    ["AD",1.52,42.51],
+    ["AM",44.51,40.18],
+    ["AT",16.37,48.21],
+    ["AZ",49.87,40.41],
+    ["BY",27.56,53.9],
+    ["BE",4.35,50.85],
+    ["BA",18.41,43.86],
+    ["BG",23.32,42.7],
+    ["HR",15.98,45.81],
+    ["CY",33.36,35.14],
+    ["CZ",14.44,50.08],
+    ["DK",12.57,55.68],
+    ["EE",24.75,59.44],
+    ["FI",24.94,60.17],
+    ["FR",2.35,48.86],
+    ["GE",44.83,41.72],
+    ["DE",13.4,52.52],
+    ["GR",22.94,40.64],
+    ["HU",19.04,47.5],
+    ["IS",-21.94,64.15],
+    ["IE",-6.26,53.35],
+    ["IT",12.5,41.9],
+    ["KZ",51.9,47.1],
+    ["XK",21.16,42.66],
+    ["LV",24.11,56.95],
+    ["LI",9.52,47.14],
+    ["LT",25.28,54.69],
+    ["LU",6.13,49.61],
+    ["MT",14.51,35.9],
+    ["MD",28.86,47.01],
+    ["MC",7.42,43.74],
+    ["ME",19.26,42.44],
+    ["NL",4.9,52.37],
+    ["MK",21.43,41.99],
+    ["NO",10.75,59.91],
+    ["PL",21.01,52.23],
+    ["PT",-9.14,38.72],
+    ["RO",26.1,44.43],
+    ["RU",37.62,55.75],
+    ["SM",12.45,43.94],
+    ["RS",20.46,44.82],
+    ["SK",17.11,48.15],
+    ["SI",14.51,46.06],
+    ["ES",-3.7,40.42],
+    ["SE",18.07,59.33],
+    ["CH",7.45,46.95],
+    ["TR",28.97,41.01],
+    ["UA",30.52,50.45],
+    ["GB",-0.13,51.51],
+    ["VA",12.4534,41.9033]];
+  for(const [code,x,y] of places)assert.equal(c.SSRoadLim.countryAt(x,y).slice(0,2),code,code);
+  assert.equal(c.SSRoadLim.countryAt(-3.18,51.48),'GB-W');
+  assert.equal(c.SSRoadLim.countryAt(4.35,50.85),'BE-C');
+  assert.equal(c.SSRoadLim.countryAt(0,0),'');
+});
+test('local rules for unposted passenger car roads',()=>{
+  const limit=roadApi.statutory;
+  for(const [area,urban,rural] of [['BG',50,90],['DE',50,100],['RS',50,80],['BE-F',50,70],['BE-W',50,90],['GB-W',32.19,96.56],['AT',50,100],['RU',60,90],['FR',50,80]]) {
+    assert.equal(limit(area,'secondary',true),urban);
+    assert.equal(limit(area,'secondary',false),rural);
+    assert.equal(limit(area,'secondary',null),null);
+  }
+  assert.equal(limit('BG','motorway',null),140);
+  assert.equal(limit('BG','trunk',null,{regime:'BG:expressway'}),120);
+  assert.equal(limit('BG','motorway_link',false),null);
+  assert.equal(limit('DE','motorway',false),null);
+  assert.equal(limit('BE-C','residential',true),30);
+  assert.equal(limit('RO','primary',false,{european:true}),100);
+  assert.equal(limit('GR','primary',true,{lanes:2}),30);
+  assert.equal(limit('GR','primary',true,{lanes:2,one:true}),50);
+  assert.equal(limit('ES','primary',true),null);
+  assert.equal(limit('LT','primary',false,{surface:'gravel'}),70);
+  assert.equal(limit('IE','secondary',false,{ref:'L'}),60);
+  assert.equal(limit('DE','primary',true,{regime:'AT:rural'}),null);
+});
+test('regional endpoint through GPS feed: sign, named regime, conditional and untagged',async()=>{
+  const handler=(await import('../netlify/functions/europe-road-limits.mjs')).default;
+  const orig=global.fetch;
+  try {
+    for(const [tags,expected] of [[{maxspeed:'40'},40],[{maxspeed:'RO:urban'},50],[{'maxspeed:conditional':'40 @ wet'},null],[{int_ref:'E 60'},100],[{},90]]){
+      global.fetch=async()=>Response.json({elements:[{tags:{highway:'primary',...tags},geometry:[{lat:44.43,lon:26.09},{lat:44.43,lon:26.11}]}]});
+      const c={AbortSignal,fetch:url=>handler(new Request('https://local'+url))};
+      for(const name of ['road-countries.js','roadlim.js'])vm.runInNewContext(fs.readFileSync(name,'utf8'),c);
+      const feed=()=>c.SSRoadLim.feed([44.43,26.1],90,60,()=>({cls:'primary',settlement:false}));
+      assert.equal(feed(),null);
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(feed(),expected);
+    }
+  } finally {global.fetch=orig}
+});
+
+test('statutory fallback in empty local cells and immediate priority of a mapped sign',async()=>{
+  const c={AbortSignal,SSWeather:{countryAt:()=> 'bulgaria'},fetch:async url=>({ok:true,json:async()=>
+    url.endsWith('index.json')?{tiles:['84_46'],schema:2,md5:'test'}:
+      {rows:[[40,40,0,encode(east)]],cells:{42002300:[0]}}})};
+  vm.runInNewContext(fs.readFileSync('roadlim.js','utf8'),c);
+  const feed=p=>c.SSRoadLim.feed(p,90,60,()=>({cls:'secondary',settlement:true}));
+  feed([42.02,23]);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(feed([42.02,23]),50);
+  assert.equal(feed(near),40);
+});
+test('failed regional lookup uses recognised road and settlement',async()=>{
+  const c={AbortSignal,fetch:async()=>({ok:false})};
+  for(const name of ['road-countries.js','roadlim.js'])vm.runInNewContext(fs.readFileSync(name,'utf8'),c);
+  let speed;
+  const refresh=()=>{speed=c.SSRoadLim.feed([48.21,16.37],90,60,()=>({cls:'secondary',settlement:true}),refresh)};
+  refresh();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(speed,50);
+});
