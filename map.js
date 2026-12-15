@@ -141,6 +141,39 @@
       source.setData("average-europe.geojson");
     }
   }
+  function addRoadNumbers() {
+    var original = map.getLayer("highway-shield-non-us") || map.getLayer("highway_ref");
+    if (!original) return;
+
+    function addShield(id, color) {
+      var canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 36;
+      var ctx = canvas.getContext("2d");
+      ctx.fillStyle = color;
+      ctx.roundRect(0, 0, 36, 36, 5);
+      ctx.fill();
+      map.addImage(id, ctx.getImageData(0, 0, 36, 36), { pixelRatio: 2 });
+    }
+    addShield("motorway-number", "#09834a");
+    addShield("road-number", "#0674cf");
+    map.addLayer({
+      id: "road-numbers", type: "symbol", source: original.source,
+      "source-layer": "transportation_name", minzoom: 8,
+      filter: ["all", ["==", ["geometry-type"], "LineString"],
+        [">", ["get", "ref_length"], 0], ["<=", ["get", "ref_length"], 6],
+        ["match", ["get", "network"], ["us-highway", "us-interstate", "us-state"], false, true]],
+      layout: {
+        "symbol-placement": "line", "symbol-spacing": 500,
+        "icon-image": ["match", ["get", "class"], "motorway", "motorway-number", "road-number"],
+        "icon-text-fit": "both", "icon-text-fit-padding": [3, 5, 3, 5],
+        "icon-rotation-alignment": "viewport", "text-rotation-alignment": "viewport",
+        "text-field": ["to-string", ["get", "ref"]], "text-font": ["Noto Sans Bold"], "text-size": 12
+      },
+      paint: { "text-color": "#fff" }
+    }, original.id);
+    map.removeLayer(original.id);
+  }
+
   function camIcon() { // тъмен квадрат с бяла камера, 2x
     var cv = document.createElement("canvas"); cv.width = cv.height = 52; var g = cv.getContext("2d");
     g.fillStyle = "#fff"; g.beginPath(); g.roundRect(2, 2, 48, 48, 12); g.fill();
@@ -183,6 +216,7 @@
     map.on("style.load", function () {
       addDarkBuildings();
       if (map.getSource("secs")) return;
+      addRoadNumbers();
       map.addSource("secs", { type: "geojson", data: sectionsGeo(null) });
       map.addSource("pts", { type: "geojson", data: pointsGeo() });
       map.addSource("route", { type: "geojson", data: routeGeo() });
