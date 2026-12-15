@@ -241,6 +241,7 @@
   }
   function closePrev() { $("prev").hidden = true; $("bottomBar").hidden = false; }
   function cancel() {
+    hideFire();
     closePrev(); active = false; route = null; dest = null; said = {};
     SSMap.setRoute(null); SSMap.setDest(null); $("navb").hidden = true; document.body.classList.remove("navigating"); App.render();
   }
@@ -260,13 +261,53 @@
   function reroute(p) {
     if (routing) return; routing = true; lastReroute = Date.now();
     App.say("Преизчислявам маршрута.", true, "Recalculating the route.");
-    fetchRoute(p, dest.p).then(function (r) { route = r; lastIdx = 0; said = {}; offCount = 0; SSMap.setRoute(r.line, false); })
+    fetchRoute(p, dest.p).then(function (r) { hideFire(); route = r; lastIdx = 0; said = {}; offCount = 0; SSMap.setRoute(r.line, false); })
       .catch(function () { App.toast("Няма връзка за нов маршрут."); })
       .then(function () { routing = false; });
   }
 
   // ---------- по време на движение ----------
   var lastPr = null;
+  var fires=[], nextFireCheck=0, fireTimer, fireProgress=null;
+  function hideFire() {
+    clearTimeout(fireTimer);
+    fireProgress=null;
+    $("navFire").hidden=true;
+  }
+  function showFire(pr) {
+    var now=Date.now(), end=pr.idx, best=null;
+    while (end<route.line.length && route.cum[end-1]<=pr.along+10000) end++;
+    for (var point of fires) {
+      if (point[2]>now || now-point[2]>=21600000 ||
+          Math.abs(point[0]-pr.snapped[0])>0.11) continue;
+      var hit=NC.project(route.line,route.cum,point,pr.idx,end);
+      var ahead=hit.d-pr.along;
+      if (hit.e<=1000 && ahead>=0 && ahead<=10000 && (!best || ahead<best.ahead))
+        best={ahead:ahead,time:point[2]};
+    }
+    var label=$("navFire");
+    label.hidden=!best;
+    if (best) {
+      var time=new Date(best.time).toLocaleTimeString("bg-BG",{hour:"2-digit",minute:"2-digit"});
+      var text="⚠ Възможен пожар · "+NC.distText(best.ahead)+" · засечен "+time;
+      if (label.textContent!==text) label.textContent=text;
+    }
+  }
+  function checkFires(pr) {
+    if (pr.off>60) return hideFire();
+    fireProgress=pr;
+    clearTimeout(fireTimer);
+    fireTimer=setTimeout(hideFire,5000);
+    showFire(pr);
+    if (Date.now()<nextFireCheck) return;
+    nextFireCheck=Date.now()+900000;
+    fetch("/.netlify/functions/route-fires",{signal:AbortSignal.timeout?.(16000)})
+      .then(function(res){if (!res.ok) throw Error(); return res.json();})
+      .then(function(rows){
+        fires=rows.filter(function(row){return Array.isArray(row) && row.length===3 && row.every(Number.isFinite);});
+        if (active && route && fireProgress) showFire(fireProgress);
+      }).catch(function(){nextFireCheck=Date.now()+300000;});
+  }
   function onFix(fix) {
     if (!route || !active || !Number.isFinite(fix.acc) || fix.acc > 30) return null;
     var p = [fix.lat, fix.lon], pr = NC.progress(route, p, lastIdx);
@@ -295,7 +336,7 @@
         if (!s.now && pr.toNext <= now) { s.now = s.prep = s.early = 1; App.say("Сега " + lc(n.text) + ".", true, "Now " + n.english + "."); }
       }
     }
-    lastPr = pr; update(pr);
+    lastPr = pr; update(pr); checkFires(pr);
     return pr.off < 35 ? pr.snapped : null;
   }
   function icon(n) {

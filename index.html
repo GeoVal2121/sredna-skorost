@@ -255,6 +255,7 @@ body.google-driving .searchBtn{display:none}
 #voiceStatus:not(:empty){padding:10px 16px;color:var(--tx)}
 body.navigating .searchBtn,body.navigating #idle{display:none}
 .navb{background:#0b8043;color:#fff;border-radius:16px;padding:12px 14px;box-shadow:0 3px 12px #0004}
+#navFire{margin-top:6px;color:#ffeb99;font-size:14px;font-weight:700;line-height:1.3}
 .nrow{display:flex;align-items:center;gap:12px}
 .nico{width:48px;height:48px;flex:none}
 .nico svg{width:48px;height:48px}
@@ -377,6 +378,7 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
   <button id="googleBack" type="button" hidden>← Към картата</button>
   <div class="navb" id="navb" hidden>
     <div class="nrow"><div class="nico" id="navIco"></div><div class="ntx"><b id="navDist"></b><span id="navTxt"></span></div></div>
+    <div id="navFire" hidden></div>
     <div class="neta"><span><b class="nleft" id="navLeft"></b><span id="navEta"></span></span><button id="endNav">Край</button></div>
   </div>
   <div class="searchBtn">
@@ -439,6 +441,7 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
 </section>
 <dialog id="weatherInfo" aria-labelledby="weatherInfoTitle">
   <h3 id="weatherInfoTitle">Време и предупреждения</h3>
+  <p class="mut">При навигация „Възможен пожар“ показва сателитно засичане на топлина до 1 км от пътя през следващите 10 км. Часът е на наблюдението по часовника на телефона. Данните от <a href="https://firms.modaps.eosdis.nasa.gov/" target="_blank" rel="noopener noreferrer">NASA FIRMS</a> може да закъснеят или да пропуснат пожар. Сигналът не потвърждава пожар или затворен път.</p>
   <div class="weather-legend"><span id="weatherUnits">Валежи (мм/ч)</span><span>· Българско време</span></div>
   <img id="weatherLegend" alt="Легенда за валежите">
   <p class="weather-reading-help">Всяко означение показва прогнозата за посоченото място и избрания час. Общата прогноза показва и скоростта на вятъра. Натиснете за подробности за валежите. Стрелката сочи накъде духа вятърът спрямо картата. Моделът е с приблизителна резолюция 25 км.</p>
@@ -532,26 +535,26 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
 <div class="toast" id="toast"></div>
 
 </div>
-<script defer src="install.js?v=2026.12.15-11"></script>
-<script defer src="viewport.js?v=2026.12.15-11"></script>
-<script defer src="towns.js?v=2026.12.15-11"></script>
-<script defer src="data.js?v=2026.12.15-11"></script>
-<script defer src="road-countries.js?v=2026.12.15-11"></script>
-<script defer src="roadlim.js?v=2026.12.15-11"></script>
+<script defer src="install.js?v=2026.12.15-12"></script>
+<script defer src="viewport.js?v=2026.12.15-12"></script>
+<script defer src="towns.js?v=2026.12.15-12"></script>
+<script defer src="data.js?v=2026.12.15-12"></script>
+<script defer src="road-countries.js?v=2026.12.15-12"></script>
+<script defer src="roadlim.js?v=2026.12.15-12"></script>
 <script defer src="eu-cameras.js"></script>
-<script defer src="cameras.js?v=2026.12.15-11"></script>
-<script defer src="geometry.js?v=2026.12.15-11"></script>
-<script defer src="direction-geometry.js?v=2026.12.15-11"></script>
+<script defer src="cameras.js?v=2026.12.15-12"></script>
+<script defer src="geometry.js?v=2026.12.15-12"></script>
+<script defer src="direction-geometry.js?v=2026.12.15-12"></script>
 <script defer src="eu-tracks.js"></script>
-<script defer src="core.js?v=2026.12.15-11"></script>
-<script defer src="app.js?v=2026.12.15-11"></script>
+<script defer src="core.js?v=2026.12.15-12"></script>
+<script defer src="app.js?v=2026.12.15-12"></script>
 <script defer src="lib/maplibre-gl.js?v=45a9b07a9189"></script>
 <script defer src="feed-areas.js"></script>
-<script defer src="weather-zones.js?v=2026.12.15-11"></script>
-<script defer src="weather.js?v=2026.12.15-11"></script>
-<script defer src="google-driving.js?v=2026.12.15-11"></script>
-<script defer src="map.js?v=2026.12.15-11"></script>
-<script defer src="navcore.js?v=2026.12.15-11"></script>
-<script defer src="nav.js?v=2026.12.15-11"></script>
+<script defer src="weather-zones.js?v=2026.12.15-12"></script>
+<script defer src="weather.js?v=2026.12.15-12"></script>
+<script defer src="google-driving.js?v=2026.12.15-12"></script>
+<script defer src="map.js?v=2026.12.15-12"></script>
+<script defer src="navcore.js?v=2026.12.15-12"></script>
+<script defer src="nav.js?v=2026.12.15-12"></script>
 </body>
 </html>
