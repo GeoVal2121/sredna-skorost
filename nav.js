@@ -18,9 +18,57 @@
 
   // ---------- търсене ----------
   var qTimer = null, qSeq = 0;
-  function openSearch() {
-    $("srch").classList.add("show"); $("q").value = ""; setMode("free");
-    setTimeout(function () { $("q").focus(); }, 50);
+  var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var listening = null, mic;
+  function openSearch(voice) {
+    $("srch").classList.add("show"); $("q").value = ""; setMode("free", voice);
+  }
+  function stopVoice(message) {
+    $("voiceStatus").textContent = message || "";
+    if (!listening) return;
+    var session = listening;
+    listening = null;
+    mic.setAttribute("aria-pressed", "false");
+    session.abort();
+  }
+  function toggleVoice() {
+    if (listening) return stopVoice();
+    var field = $("q").hidden ? $("fCity") : $("q");
+    mic.focus();
+    try {
+      var session = new Recognition();
+      listening = session;
+      session.lang = "bg-BG";
+      mic.setAttribute("aria-pressed", "true");
+      $("voiceStatus").textContent = "Включвам микрофона…";
+      session.onstart = function () {
+        if (listening === session) $("voiceStatus").textContent = "Кажи град или село…";
+      };
+      session.onresult = function (event) {
+        if (listening !== session) return;
+        var name = event.results[0][0].transcript.trim().replace(/[.,!?]+$/, "").trim();
+        if (!name) return stopVoice("Кажи името отново.");
+        stopVoice();
+        field.value = name;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      session.onerror = function (event) {
+        if (listening !== session) return;
+        var messages = {
+          "not-allowed": "Разреши достъпа до микрофона в браузъра.",
+          "audio-capture": "Микрофонът е недостъпен.",
+          "network": "Провери връзката и опитай отново.",
+          "no-speech": "Кажи името отново."
+        };
+        stopVoice(messages[event.error] || "Гласовото търсене е недостъпно. Въведи името с клавиатурата.");
+      };
+      session.onend = function () {
+        if (listening === session) stopVoice("Кажи името отново.");
+      };
+      session.start();
+    } catch (error) {
+      stopVoice("Гласовото търсене е недостъпно. Въведи името с клавиатурата.");
+    }
   }
   function closeSearch() {
     cancelSuggestions();
@@ -60,6 +108,7 @@
   // ---------- адрес: град, улица, номер ----------
   var aCity = null, aStreet = null, aTimer = null, aSeq = 0;
   function cancelSuggestions() {
+    stopVoice();
     ++aSeq; ++qSeq; clearTimeout(aTimer); clearTimeout(qTimer);
   }
   // НСИ, ЕКАТТЕ: Naseleni_mesta, версия 2025.1, https://nrnm.nsi.bg/spatial-data-files
@@ -89,11 +138,11 @@
       .then(function (j) { remote = j.features || []; }, function () { failed = true; })
       .then(function () { remoteDone = true; update(); });
   }
-  function setMode(m) {
+  function setMode(m, voice) {
     cancelSuggestions();
     $("tabFree").classList.toggle("on", m === "free"); $("tabAddr").classList.toggle("on", m === "addr");
     $("q").hidden = m !== "free"; $("addrForm").hidden = m !== "addr";
-    if (m === "free") { renderSuggestions([]); $("q").focus(); } else { renderRows([]); $("fCity").focus(); }
+    if (m === "free") { renderSuggestions([]); if (!voice) $("q").focus(); } else { renderRows([]); $("fCity").focus(); }
   }
   function photon(q, tags, near, cb) {
     var seq = ++aSeq, c = near || here() || App.mapCenter() || [42.7, 25.3];
@@ -285,7 +334,21 @@
   }
 
   // ---------- връзки ----------
-  $("searchBtn").onclick = openSearch;
+  $("searchBtn").onclick = function () { openSearch(false); };
+  if (Recognition && window.isSecureContext) {
+    $("mapMic").hidden = false;
+    mic = $("mapMic").cloneNode(true);
+    mic.id = "searchMic";
+    mic.setAttribute("aria-pressed", "false");
+    $("q").parentNode.appendChild(mic);
+    $("mapMic").onclick = function () { openSearch(true); toggleVoice(); };
+    mic.onclick = toggleVoice;
+    $("srch").addEventListener("input", function () { stopVoice(); });
+    $("srch").addEventListener("focusin", function (event) {
+      if (event.target !== mic) stopVoice();
+    });
+    window.addEventListener("pagehide", function () { stopVoice(); });
+  }
   $("srchClose").onclick = closeSearch;
   $("q").oninput = function () {
     ++qSeq;
