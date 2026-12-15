@@ -8,7 +8,7 @@ vm.runInContext(source.slice(source.indexOf('  var selectedPitch'),source.indexO
 vm.runInContext(source.slice(source.indexOf('    // The existing compass'),source.indexOf('    // без интернет/плочки')),ctx);
 assert.equal(compass.dataset.view,'3D');
 const event={preventDefault(){},stopImmediatePropagation(){}};
-click(event);assert.equal(pitch,50);assert.equal(compass.dataset.view,'2D');assert.equal(ctx.targetPitch(),50);
+click(event);assert.equal(pitch,60);assert.equal(compass.dataset.view,'2D');assert.equal(ctx.targetPitch(),60);
 click(event);assert.equal(pitch,0);assert.equal(compass.dataset.view,'3D');assert.equal(ctx.targetPitch(),0);
 ctx.App.cfg.headUp=false;assert.equal(ctx.targetPitch(),0);
 assert(source.includes('pitch: targetPitch()'));assert(source.includes('(targetPitch() - map.getPitch())'));
@@ -24,6 +24,11 @@ ctx.map={getCanvas:()=>({clientHeight:750}),getPitch:()=>0,getZoom:()=>15,getBea
   getCenter:()=>({lat:42,lng:23}),getPadding:()=>({top:0,bottom:0}),
   jumpTo:o=>camera=o,stop:()=>stopped++};
 vm.runInContext(source.slice(source.indexOf('  function pad()'),source.indexOf('  var ROADS =')),ctx);
+ctx.map.getVerticalFieldOfView=()=>36.86989765;
+ctx.selectedPitch=60;
+assert.equal(ctx.pad().top,397);
+ctx.selectedPitch=0;
+assert.equal(ctx.pad().top,375);
 ctx.App.cfg.headUp=true;ctx.frame();assert.equal(camera.bearing,90,'slow travel must point forward');
 ctx.animPos=()=>({p:[42.001,23],h:180,t:1});ctx.frame();assert.equal(camera.bearing,180,'turn follows arrow without extra camera lag');
 ctx.App.tracker=()=>({speed:0});ctx.frame();assert.equal(camera.bearing,180,'stop preserves reliable heading');

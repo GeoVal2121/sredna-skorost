@@ -5,8 +5,9 @@
   var map = null, ready = false, follow = true, car = null, carEl = null;
   var heading = 0, headingAnchor = null, hasHeading = false, lastActiveId = null, offline = false, handlers = false;
   var routeLine = null, destMarker = null, touching = false, refollowT = null, userZoomUntil = 0, pressT = null, pressXY = null;
-  var selectedPitch = null;
-  function targetPitch() { return selectedPitch == null ? (App.cfg.headUp ? 50 : 0) : selectedPitch; }
+  var selectedPitch = null, drivingPitch = 60;
+  function targetPitch() { return selectedPitch == null ? (App.cfg.headUp ? drivingPitch : 0) : selectedPitch; }
+  function roadZoom() { return targetPitch() > 25 ? 16.45 : 15; }
   var geoCache = {}, isDark = !!App.isDark(), fallback = null;
   function styleUrl(d) { return "https://tiles.openfreemap.org/styles/" + (d ? "fiord" : "liberty"); }
   function addDarkBuildings() {
@@ -184,12 +185,26 @@
     var d = g.getImageData(0, 0, 52, 52); return { width: 52, height: 52, data: d.data };
   }
 
+  // MapLibre проектира широката лента върху платното и я стеснява в далечината.
+  var wideRoute = false;
+  function updateRouteWidth() {
+    var wide = map.getPitch() > 25;
+    if (wide === wideRoute || !map.getLayer("route-front")) return;
+    wideRoute = wide;
+    ["route", "route-front"].forEach(function (source) {
+      map.setPaintProperty(source, "line-width", wide ?
+        ["interpolate", ["linear"], ["zoom"], 12, 7, 16, 16] : 7);
+      map.setPaintProperty(source + "-case", "line-width", wide ?
+        ["interpolate", ["linear"], ["zoom"], 12, 11, 16, 19] : 11);
+    });
+  }
+
   function init() {
     if (!window.maplibregl) { App.toast("Картата не се зареди. Следенето работи и без нея."); return; }
     try {
       map = new maplibregl.Map({
         container: "map", style: styleUrl(App.isDark()),
-        center: [25.4, 42.7], zoom: 6.2, attributionControl: false, maxPitch: 60
+        center: [25.4, 42.7], zoom: 6.2, attributionControl: false, maxPitch: drivingPitch
       });
     } catch (e) { App.toast("Картата не се поддържа от този браузър."); return; }
     if (window.ResizeObserver) new ResizeObserver(function () { map.resize(); }).observe($("map"));
@@ -204,12 +219,13 @@
     }
     compass.addEventListener("click", function (e) {
       e.preventDefault(); e.stopImmediatePropagation();
-      selectedPitch = map.getPitch() > 25 ? 0 : 50;
+      selectedPitch = map.getPitch() > 25 ? 0 : drivingPitch;
       map.easeTo({ pitch: selectedPitch, duration: 450 });
     }, true);
     map.on("pitch", updateViewLabel);
     updateViewLabel();
     // без интернет/плочки: празен тъмен фон, но рамките, отсечките и пътят пак се виждат
+    map.on("pitch", updateRouteWidth);
     fallback = function () { return { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": isDark ? "#2b3550" : "#eef1f4" } }] }; };
     var fbTimer = setTimeout(function () { if (!ready) { offline = true; map.setStyle(fallback()); } }, 15000);
     map.on("error", function (e) { if (!ready && !offline && /styles\/(liberty|fiord)/.test(String(e && e.error && e.error.message))) { clearTimeout(fbTimer); offline = true; map.setStyle(fallback()); } });
@@ -227,14 +243,6 @@
       ls.forEach(function (l, i) { if (l.type === "line" && /highway|road|transportation|motorway/.test(l.id)) lastRoad = i; });
       var sym = ls.filter(function (l, i) { return l.type === "symbol" && i > lastRoad; })[0], below = sym ? sym.id : undefined;
       var addBelow = function (l) { map.addLayer(l, below); };
-      ["route", "route-front"].forEach(function (source) {
-        addBelow({ id: source + "-case", type: "line", source: source, layout: { "line-cap": "round", "line-join": "round" },
-          paint: { "line-color": "#1557b0", "line-width": 11, "line-opacity": 0.9 } });
-      });
-      ["route", "route-front"].forEach(function (source) {
-        addBelow({ id: source, type: "line", source: source, layout: { "line-cap": "round", "line-join": "round" },
-          paint: { "line-color": "#4b8ef5", "line-width": 7 } });
-      });
       // предстоящите (още непуснати) отсечки: сива прекъсната линия; работещите – ярко оранжеви
       addBelow({ id: "secs-up", type: "line", source: "secs", filter: ["all", ["==", ["get", "up"], 1], ["!=", ["get", "act"], 1]],
         paint: { "line-color": isDark ? "#a3abbd" : "#8a9099", "line-dasharray": [2, 1], "line-opacity": 1,
@@ -276,6 +284,16 @@
       map.addLayer({ id: "measure", type: "line", source: "measure", paint: { "line-color": "#7c3aed", "line-width": 6, "line-opacity": 0.85, "line-offset": ["interpolate", ["linear"], ["zoom"], 12, 0, 16, ["*", ["get", "shared"], 3]] } });
       // Draw opaque buildings over ground-level roads, routes and street lettering.
       map.moveLayer("measure", below);
+      ["route", "route-front"].forEach(function (source) {
+        addBelow({ id: source + "-case", type: "line", source: source, layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#1557b0", "line-width": 11, "line-opacity": 0.9 } });
+      });
+      ["route", "route-front"].forEach(function (source) {
+        addBelow({ id: source, type: "line", source: source, layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#4b8ef5", "line-width": 7 } });
+      });
+      wideRoute = false;
+      updateRouteWidth();
       var layers = map.getStyle().layers;
       var lastStreet = layers.reduce(function(last, layer, index) {
         return layer.id === "measure" || layer["source-layer"] === "transportation_name" ? index : last;
@@ -514,7 +532,15 @@
     else if (anim.v > 0.7 && anim.v < 2) g = ahead(g, anim.vh, anim.v * Math.min(dt, anim.horizon));
     return { p: [f[0] + (g[0] - f[0]) * t, f[1] + (g[1] - f[1]) * t], h: lerpAngle(anim.h0, h1, t), t: t };
   }
-  function pad() { return { top: Math.round(map.getCanvas().clientHeight * 0.5), bottom: 100, left: 0, right: 0 }; } // стрелката в долната трета
+  function pad() {
+    var height = map.getCanvas().clientHeight;
+    if (!targetPitch()) return { top: Math.round(height * 0.5), bottom: 100, left: 0, right: 0 };
+    // При наклон 60° погледът към стрелката е 30° надолу.
+    // Изместваме я така, че лъчът през центъра на екрана да е 20° надолу.
+    var radians = Math.PI / 180;
+    var offset = Math.tan((90 - drivingPitch - 20) * radians) / Math.tan(map.getVerticalFieldOfView() * radians / 2);
+    return { top: Math.round(height * offset), bottom: 0, left: 0, right: 0 };
+  }
   var inSettlement = null, settlementCandidate = null, settlementSamples = 0;
   var settlementStart = null;
   function updateSettlement(urban, position) {
@@ -541,12 +567,12 @@
       var z = map.getZoom();
       if (Date.now() > userZoomUntil) {
         var target = null;
-        if (inSettlement !== null) target = inSettlement ? Math.max(z, 17) : 15;
+        if (inSettlement !== null) target = inSettlement ? Math.max(z, 17) : roadZoom();
         else if (window.SSNav && SSNav.active()) {
           var speed = App.tracker().speed;
-          target = speed > 90 ? 15 : speed > 50 ? 16 : Math.max(z, 17);
+          target = speed > 90 ? roadZoom() : speed > 50 ? Math.max(16, roadZoom()) : Math.max(z, 17);
         }
-        if (z < 12) opt.zoom = 15;
+        if (z < 12) opt.zoom = roadZoom();
         else if (target !== null && Math.abs(target - z) > 0.01) opt.zoom = z + (target - z) * 0.03;
       }
       var center = map.getCenter(), padding = map.getPadding();
@@ -633,7 +659,7 @@
     if (!path) path = forwardPath(sn, hh, false);
     var stopped = Number.isFinite(fix.speed) && fix.speed < 0.7;
     if (path && path.length > 1 && !stopped && along(path, 0).h != null) heading = along(path, 0).h;
-    if (!car) car = new maplibregl.Marker({ element: carEl, subpixelPositioning: true, rotationAlignment: "map", pitchAlignment: "map" }).setLngLat([p[1], p[0]]).addTo(map);
+    if (!car) car = new maplibregl.Marker({ element: carEl, subpixelPositioning: true, rotationAlignment: "map", pitchAlignment: "viewport" }).setLngLat([p[1], p[0]]).addTo(map);
     var now = performance.now(), cur = anim.to ? animPos(now) : { p: p, h: heading };
     if (anim.to && SSCore.dist(cur.p, p) > 2000) cur = { p: p, h: heading }; // голям скок (демо, нов маршрут) — без анимация
     // Join consecutive predictions along their shared road, including vertices inside a bend.
@@ -683,7 +709,7 @@
     var c = animPos(performance.now()), up = App.cfg.headUp;
     camBearing = up ? (hasHeading ? c.h : map.getBearing()) : 0;
     map.stop();
-    map.jumpTo({ center: [c.p[1], c.p[0]], bearing: camBearing, pitch: targetPitch(), zoom: Math.max(map.getZoom(), 15), padding: pad() });
+    map.jumpTo({ center: [c.p[1], c.p[0]], bearing: camBearing, pitch: targetPitch(), zoom: Math.max(map.getZoom(), roadZoom()), padding: pad() });
     if (!raf) raf = requestAnimationFrame(frame);
   }
 
