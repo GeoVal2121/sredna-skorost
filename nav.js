@@ -23,6 +23,7 @@
     setTimeout(function () { $("q").focus(); }, 50);
   }
   function closeSearch() {
+    cancelSuggestions();
     if ($("srch").contains(document.activeElement)) document.activeElement.blur();
     $("srch").classList.remove("show");
   }
@@ -37,7 +38,7 @@
       el.onclick = function () { var r = rows[+el.dataset.i]; if (r.pick) return r.pick(); closeSearch(); preview({ p: r.p, name: r.name }); };
     });
   }
-  function renderSuggestions(feats) {
+  function renderSuggestions(feats, settlements, unavailable) {
     var rows = [];
     if (!$("q").value.trim()) {
       if (places.home) rows.push({ main: "Вкъщи", sub: places.home.name, p: places.home.p, name: places.home.name, ico: "⌂" });
@@ -48,16 +49,48 @@
     var seen = {};
     var found = feats.filter(function (f) { return f.properties.osm_key !== "boundary"; }).map(function (f) {
       var l = label(f); l.p = [f.geometry.coordinates[1], f.geometry.coordinates[0]]; return l; });
+    found = mergePlaces(settlements || [], found);
     NC.sortResults(found).forEach(function (l) {
       var key = l.main + "|" + l.sub; if (seen[key]) return; seen[key] = 1;
       rows.push({ main: l.main, sub: l.sub, p: l.p, name: l.main, ico: ICO[l.kind] }); });
-    if ($("q").value.trim() && !rows.length) rows.push({ main: "Няма резултати", sub: "Опитай с „Град, улица, номер“", none: 1 });
+    if ($("q").value.trim() && !rows.length) rows.push({ main: unavailable ? "Онлайн търсенето не отговаря" : "Няма резултати", sub: "Опитай с „Град, улица, номер“", none: 1 });
     renderRows(rows);
   }
 
   // ---------- адрес: град, улица, номер ----------
   var aCity = null, aStreet = null, aTimer = null, aSeq = 0;
+  function cancelSuggestions() {
+    ++aSeq; ++qSeq; clearTimeout(aTimer); clearTimeout(qTimer);
+  }
+  // НСИ, ЕКАТТЕ: Naseleni_mesta, версия 2025.1, https://nrnm.nsi.bg/spatial-data-files
+  var settlementFile;
+  function mergePlaces(local, remote) {
+    return local.concat(remote.filter(function (r) {
+      return !local.some(function (s) {
+        return s.main === r.main && SSCore.dist(s.p, r.p) < 3000;
+      });
+    }));
+  }
+  function lookupPlaces(query, tags, current, render) {
+    var local = [], remote = [], localDone = false, remoteDone = false, failed = false;
+    function update() {
+      if (current() && (local.length || remote.length || (localDone && remoteDone))) render(local, remote, failed);
+    }
+    if (!settlementFile) settlementFile = fetch("bg-settlements.json").then(function (r) {
+      if (!r.ok) throw Error(); return r.json();
+    }).catch(function () { settlementFile = null; return []; });
+    settlementFile.then(function (rows) {
+      local = NC.findSettlements(rows, query);
+      localDone = true; update();
+    });
+    var c = here() || App.mapCenter() || [42.7, 25.3];
+    fetch(PHOTON + "api/?limit=12&q=" + encodeURIComponent(query) + tags.map(function (t) { return "&osm_tag=" + t; }).join("") + "&lat=" + c[0] + "&lon=" + c[1], {signal: AbortSignal.timeout(10000)})
+      .then(function (r) { if (!r.ok) throw Error(); return r.json(); })
+      .then(function (j) { remote = j.features || []; }, function () { failed = true; })
+      .then(function () { remoteDone = true; update(); });
+  }
   function setMode(m) {
+    cancelSuggestions();
     $("tabFree").classList.toggle("on", m === "free"); $("tabAddr").classList.toggle("on", m === "addr");
     $("q").hidden = m !== "free"; $("addrForm").hidden = m !== "addr";
     if (m === "free") { renderSuggestions([]); $("q").focus(); } else { renderRows([]); $("fCity").focus(); }
@@ -69,18 +102,21 @@
       .catch(function () { if (seq === aSeq) renderRows([{ main: "Търсенето не отговаря", sub: "Провери връзката", none: 1 }]); });
   }
   function cityInput() {
+    var seq = ++aSeq;
     aCity = null; aStreet = null; var q = $("fCity").value.trim(); clearTimeout(aTimer);
     if (q.length < 2) { renderRows([]); return; }
     aTimer = setTimeout(function () {
-      photon(q, ["place:city", "place:town", "place:village", "place:hamlet"], null, function (fs) {
+      lookupPlaces(q, ["place:city", "place:town", "place:village", "place:hamlet"], function () { return seq === aSeq; }, function (local, fs, unavailable) {
         var seen = {};
-        renderRows(NC.sortResults(fs.map(function (f) { var l = label(f); return { main: l.main, sub: l.sub, p: [f.geometry.coordinates[1], f.geometry.coordinates[0]], ico: "◉",
-          raw: f.properties.name, country: f.properties.countrycode, key: l.main + l.sub, rank: l.rank }; })).filter(function (r) { if (seen[r.key]) return false; seen[r.key] = 1; return true; })
-          .map(function (r) { r.pick = function () { aCity = { name: r.raw, label: r.main, p: r.p, country: r.country }; $("fCity").value = r.main; renderRows([{ main: "Град: " + r.main, sub: "Сега въведи улица", none: 1 }]); $("fStreet").focus(); }; return r; }));
+        var matches = NC.sortResults(mergePlaces(local, fs.map(function (f) { var l = label(f); return { main: l.main, sub: l.sub, p: [f.geometry.coordinates[1], f.geometry.coordinates[0]], ico: "◉",
+          raw: f.properties.name, country: f.properties.countrycode, rank: l.rank }; }))).filter(function (r) { var key = r.main + "|" + r.sub; if (seen[key]) return false; seen[key] = 1; return true; });
+        matches.forEach(function (r) { r.pick = function () { ++aSeq; aCity = { name: r.raw, label: r.main, p: r.p, country: r.country }; $("fCity").value = r.main; renderRows([{ main: r.main, sub: "Сега въведи улица", none: 1 }]); $("fStreet").focus(); }; });
+        renderRows(matches.length ? matches : [{main: unavailable ? "Онлайн търсенето не отговаря" : "Няма резултати", none: 1}]);
       });
     }, 300);
   }
   function streetInput() {
+    ++aSeq;
     aStreet = null; var q = $("fStreet").value.trim(); clearTimeout(aTimer);
     if (q.length < 2) { renderRows([]); return; }
     if (!aCity) { renderRows([{ main: "Първо избери град от списъка", none: 1 }]); return; }
@@ -124,11 +160,9 @@
     }).catch(function () { renderRows([{ main: "Търсенето на адрес не отговаря", sub: "Опитай пак след малко", none: 1 }]); });
   }
   function search(q) {
-    var seq = ++qSeq, c = here() || App.mapCenter() || [42.7, 25.3];
-    fetch(PHOTON + "api/?lang=default&limit=10&q=" + encodeURIComponent(q) + "&lat=" + c[0] + "&lon=" + c[1], { signal: AbortSignal.timeout(10000) })
-      .then(function (r) { return r.json(); })
-      .then(function (j) { if (seq === qSeq) renderSuggestions(j.features || []); })
-      .catch(function () { if (seq === qSeq) $("sug").innerHTML = "<div class='sg none'><div><b>Търсенето не отговаря</b><small>Провери връзката и опитай пак</small></div></div>"; });
+    var seq = ++qSeq;
+    if (q.length < 2) { renderSuggestions([]); return; }
+    lookupPlaces(q, [], function () { return seq === qSeq; }, function (local, remote, failed) { renderSuggestions(remote, local, failed); });
   }
 
   // ---------- маршрут ----------
@@ -254,6 +288,7 @@
   $("searchBtn").onclick = openSearch;
   $("srchClose").onclick = closeSearch;
   $("q").oninput = function () {
+    ++qSeq;
     var q = this.value.trim(); clearTimeout(qTimer);
     if (q.length < 2) { renderSuggestions([]); return; }
     qTimer = setTimeout(function () { search(q); }, 350);

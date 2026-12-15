@@ -205,6 +205,22 @@
     return items.map(function (x, i) { return { x: x, i: i }; })
       .sort(function (a, b) { return (a.x.rank - b.x.rank) || (a.i - b.i); }).map(function (o) { return o.x; });
   }
+  function findSettlements(rows, query) {
+    var q = query.trim().toLowerCase().replace(/\s+/g, " ");
+    var prefix = /^(?:(град|село)\s+|(гр\.|с\.|ман\.)\s*)/.exec(q);
+    var type = prefix && (prefix[2] || (prefix[1] === "град" ? "гр." : "с."));
+    if (prefix) q = q.slice(prefix[0].length);
+    if (!q) return [];
+    var matches = [];
+    rows.forEach(function (r) {
+      if (type && r[2] !== type) return;
+      var names = [r[0].toLowerCase(), r[1].toLowerCase()];
+      if (!names.some(function (n) { return n.startsWith(q); })) return;
+      matches.push({ main: r[2] + " " + r[0], raw: r[0], sub: "общ. " + r[3] + " · обл. " + r[4] + (r[7] ? " · ЕКАТТЕ " + r[7] : ""),
+        p: [r[5], r[6]], country: "bg", ico: "◉", kind: "place", rank: names.includes(q) ? -2 : r[2] === "гр." ? 0 : 0.5 });
+    });
+    return sortResults(matches).slice(0, 15);
+  }
   // Nominatim (addressdetails=1, accept-language=bg)
   function fmtNominatim(it) {
     var a = it.address || {}, town = a.city || a.town || a.village || a.hamlet || "", road = a.road || a.pedestrian || a.square || "";
@@ -214,6 +230,6 @@
     return { main: cityFirst(townL, line) || townL, sub: sub, exact: !!a.house_number, p: [+it.lat, +it.lon], town: townL, line: line };
   }
 
-  var api = { sortResults: sortResults, fmtPhoton: fmtPhoton, fmtNominatim: fmtNominatim, street: street, settlement: settlement, buildRoute: buildRoute, progress: progress, instruction: instruction, distText: distText, distSpeech: distSpeech, sectionsOnRoute: sectionsOnRoute, project: project, cum: cum };
+  var api = { findSettlements: findSettlements, sortResults: sortResults, fmtPhoton: fmtPhoton, fmtNominatim: fmtNominatim, street: street, settlement: settlement, buildRoute: buildRoute, progress: progress, instruction: instruction, distText: distText, distSpeech: distSpeech, sectionsOnRoute: sectionsOnRoute, project: project, cum: cum };
   if (typeof module !== "undefined") module.exports = api; else root.SSNavCore = api;
 })(this);
