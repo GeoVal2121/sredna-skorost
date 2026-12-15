@@ -96,3 +96,34 @@ test('Italian Tutor catalogue preserves direction, grouped OSM matches and vehic
     assert(ev.some(e=>e.type==='finish'&&e.avg>110&&!e.over));
   }
 });
+
+test('road limit provider retries 429 once and uses the same directional parser as the local import',async()=>{
+  const {default:handler,roadLimits}=await import('../netlify/functions/europe-road-limits.mjs');
+  const tags={highway:'primary',oneway:'-1','maxspeed:forward':'60','maxspeed:backward':'90'};
+  assert.equal(roadLimits({'maxspeed:type':'BG:rural'}).f,90);
+  assert.equal(roadLimits({maxspeed:'BG:urban'}).f,50);
+  assert.equal(roadLimits({maxspeed:'BG:living_street'}).f,20);
+  assert.equal(roadLimits({maxspeed:'90','maxspeed:variable':'yes'}).f,null);
+  assert.equal(roadLimits({maxspeed:'90','maxspeed:forward:motorcar:conditional':'50 @ wet'}).f,null);
+  const orig=global.fetch;
+  try {
+    let calls=0;
+    global.fetch=async()=>++calls===1?new Response(null,{status:429,headers:{'retry-after':'0'}}):
+      Response.json({elements:[{tags,geometry:[{lat:42,lon:24},{lat:42,lon:25}]}]});
+    const rows=await (await handler(new Request('https://local/?tile=840,480'))).json();
+    assert.equal(calls,2);
+    assert.deepEqual(rows,[{f:90,b:60,one:true,g:[[42,25],[42,24]]}]);
+  } finally {global.fetch=orig}
+});
+
+test('all trackable European directions agree with map limits, including unconfirmed sections',()=>{
+  const ctx={};load('eu-tracks.js',ctx);
+  const tracks=new Map(ctx.SS_EU_TRACKS.map(row=>['relation/'+row[0],row[4]]));
+  const checked=new Set();
+  for(const {properties:p} of JSON.parse(fs.readFileSync(path.join(__dirname,'../average-europe.geojson'))).features){
+    if(!tracks.has(p.osm))continue;
+    assert.equal(p.limitKmh??null,tracks.get(p.osm),p.osm);
+    checked.add(p.osm);
+  }
+  assert.equal(checked.size,tracks.size);
+});

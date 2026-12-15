@@ -1,7 +1,10 @@
 const endpoint = 'https://ovp.dresel.systems/api/interpreter';
+export const highways = /^(motorway|trunk|primary|secondary|tertiary)(_link)?$|^(unclassified|residential|living_street|service|road|track|busway|bus_guideway|escape|raceway|pedestrian)$/;
 
+const bg = new Map([['BG:urban',50],['BG:rural',90],['BG:motorway',140],['BG:living_street',20]]);
 function limit(value) {
-  const match = /^(\d+(?:\.\d+)?)\s*(mph|km\/h)?$/.exec(value || '');
+  if (bg.has(value)) return bg.get(value);
+  const match = /^(\d+(?:\.\d+)?)\s*(mph|km\/h|kmh|kph)?$/.exec(String(value ?? '').trim().toLowerCase());
   const speed = match && Number(match[1]) * (match[2] === 'mph' ? 1.609344 : 1);
   return speed > 0 && speed <= 160 ? Math.round(speed * 100) / 100 : null;
 }
@@ -9,16 +12,30 @@ function limit(value) {
 // Keep untagged and conditional roads as geometry: an adjacent fast road must not lend them its sign.
 function carLimit(tags, direction) {
   const values = ['maxspeed:motorcar', 'maxspeed:motor_vehicle', 'maxspeed:vehicle', 'maxspeed'];
-  if (Object.keys(tags).some(k => values.some(v => k === v + ':conditional' ||
-      k === v + ':' + direction + ':conditional' || k === v + ':conditional:' + direction))) return null;
+  if (tags['maxspeed:variable'] && tags['maxspeed:variable'] !== 'no') return null;
+  if (Object.keys(tags).some(k => k.startsWith('maxspeed:') && k.split(':').includes('conditional') &&
+      k.split(':').every(t => ['maxspeed','conditional','motorcar','motor_vehicle','vehicle',direction].includes(t)))) return null;
   for (const key of values) {
-    const value = tags[key + ':' + direction] ?? tags[key];
+    const reversed = key === 'maxspeed' ? undefined : tags[key.replace('maxspeed:', 'maxspeed:' + direction + ':')];
+    const value = tags[key + ':' + direction] ?? reversed ?? tags[key];
     if (value != null) return limit(value);
   }
   // Numeric signed zones, for example DE:30. Never convert a named regime into a guessed speed.
-  const zone = tags['zone:maxspeed'] ?? tags['maxspeed:zone'];
+  const zone = tags['zone:maxspeed:' + direction] ?? tags['maxspeed:zone:' + direction] ?? tags['zone:maxspeed'] ?? tags['maxspeed:zone'];
   const signed = /^(?:[A-Z]{2}:)?(\d+(?:\.\d+)?(?:\s*(?:mph|km\/h))?)$/.exec(zone || '');
-  return signed ? limit(signed[1]) : null;
+  if (zone != null) return signed ? limit(signed[1]) : limit(zone);
+  const regime = tags['maxspeed:type:'+direction] ?? tags['maxspeed:type'] ?? tags['source:maxspeed:'+direction] ?? tags['source:maxspeed'];
+  return /^BG:/.test(regime) ? limit(regime) : null;
+}
+
+export function roadLimits(t) {
+  const reverse = t.oneway === '-1';
+  const one = reverse || ['yes','true','1'].includes(t.oneway) ||
+    (t.oneway == null && (t.highway === 'motorway' || t.junction === 'roundabout'));
+  const f = carLimit(t,reverse ? 'backward' : 'forward');
+  const b = carLimit(t,reverse ? 'forward' : 'backward');
+  const roadClass = Object.keys(t).some(k => /^(maxspeed|zone:maxspeed|source:maxspeed)(:|$)/.test(k)) ? undefined : t.highway;
+  return {f,b,one,roadClass,reverse};
 }
 
 export default async function handler(request) {
@@ -29,23 +46,33 @@ export default async function handler(request) {
   const south = +match[1]/20, west = +match[2]/20;
   // A small overlap supplies the adjacent carriageway at a tile boundary.
   const bbox = [south-.002,west-.002,south+.052,west+.052].map(x=>x.toFixed(3)).join(',');
-  const query = '[out:json][timeout:12];way[highway~"^(motorway|trunk|primary|secondary|tertiary)(_link)?$|^(unclassified|residential|living_street|service|road|track)$"]('+bbox+');out tags geom;';
-  try {
+  const query = '[out:json][timeout:12];way[highway~"'+highways.source+'"]('+bbox+');out tags geom;';
+  const deadline=Date.now()+18500;
+  for (let attempt=0;attempt<2;attempt++) try {
+    if (deadline-Date.now()<2000) break;
     const url = new URL(endpoint);
     url.searchParams.set('data',query);
-    const response = await fetch(url,{signal:AbortSignal.timeout(16000),redirect:'error'});
+    const response = await fetch(url,{signal:AbortSignal.timeout(Math.min(13000,deadline-Date.now())),redirect:'error',
+      headers:{'User-Agent':'SrednaSkorost/1.0 (+https://sredna-skorost.netlify.app/)'}});
+    if (response.status===429) {
+      const retry=response.headers.get('retry-after') || '10';
+      const delay=/^\d+$/.test(retry) ? Number(retry)*1000 : Date.parse(retry)-Date.now();
+      if (attempt || !Number.isFinite(delay) || delay+2000>deadline-Date.now()) break;
+      await new Promise(resolve=>setTimeout(resolve,Math.max(0,delay)));
+      continue;
+    }
     if (!response.ok) throw Error('Upstream unavailable');
     const data = await response.json();
-    if (!Array.isArray(data.elements) || data.remark) throw Error('Incomplete data');
+    if (!Array.isArray(data.elements) || data.remark || !data.elements.length) continue;
     const ways=[];
     for (const road of data.elements) {
       const t=road.tags, coords=road.geometry;
-      if (!t || !Array.isArray(coords) || coords.length<2 ||
+      if (!t || t.area==='yes' || !Array.isArray(coords) || coords.length<2 ||
           !coords.every(p=>Number.isFinite(p?.lat)&&Number.isFinite(p.lon))) continue;
-      const f=carLimit(t,'forward'), b=carLimit(t,'backward');
-      const reverse=t.oneway==='-1', g=coords.map(p=>[p.lat,p.lon]);
-      ways.push({f:reverse?b:f,b:reverse?f:b,roadClass:Object.keys(t).some(k=>k.startsWith('maxspeed')) ? undefined : t.highway,one:reverse||['yes','true','1'].includes(t.oneway),g:reverse?g.reverse():g});
+      const {f,b,one,roadClass,reverse}=roadLimits(t), g=coords.map(p=>[p.lat,p.lon]);
+      ways.push({f,b,roadClass,one,g:reverse?g.reverse():g});
     }
-    return Response.json(ways,{headers:{'Cache-Control':'public, max-age=86400','Netlify-CDN-Cache-Control':'public, durable, max-age=604800'}});
-  } catch {return new Response('Road data unavailable',{status:502,headers:{'Cache-Control':'no-store'}});}
+    if (ways.length) return Response.json(ways,{headers:{'Cache-Control':'public, max-age=3600','Netlify-CDN-Cache-Control':'public, durable, max-age=86400, stale-if-error=86400'}});
+  } catch { /* Само един повторен опит в рамките на срока на клиента. */ }
+  return new Response('Road data unavailable',{status:502,headers:{'Cache-Control':'no-store'}});
 }

@@ -41,3 +41,47 @@ const roadApi=require('../roadlim.js');
 const near=[42,23], east=[[42,22.999],[42,23.001]], parallel=east.map(([lat,lon])=>[lat+.0001,lon]);
 assert.equal(roadApi.match([{f:140,b:140,g:parallel},{f:null,b:null,g:east}],near,90),null);
 assert.equal(roadApi.match([{f:90,b:60,g:east}],near,null),null);
+
+const {test}=require('node:test');
+test('regional empty data does not erase Bulgarian limits, explicit unknown overrides legacy data',async()=>{
+  for(const [regional,expected] of [[[],60],[[{g:east,f:null,b:null}],null]]){
+    const c={AbortSignal,SSWeather:{countryAt:()=> 'bulgaria'},fetch:async url=>({ok:true,json:async()=>
+      url.startsWith('/.netlify/')?regional:url.endsWith('index.json')?{tiles:['84_46']}:[[60,60,0,encode(east)]]})};
+    vm.runInNewContext(fs.readFileSync('roadlim.js','utf8'),c);
+    const feed=()=>c.SSRoadLim.feed(near,90,75,()=>({cls:'motorway'}),feed);
+    feed();await new Promise(r=>setImmediate(r));feed();assert.equal(feed(),expected);
+  }
+});
+test('indexed geometry wins over guesses, handles both directions, and clears on stop',async()=>{
+  const requests=[];
+  const c={AbortSignal,SSWeather:{countryAt:()=> 'bulgaria'},fetch:async url=>{
+    requests.push(url);
+    return {ok:true,json:async()=>url.endsWith('index.json')?{tiles:['84_46'],schema:2,md5:'v2'}:
+      {rows:[[90,60,0,encode(east)],[0,0,0,encode(parallel)]],cells:{42002300:[0,1]}}};
+  }};
+  vm.runInNewContext(fs.readFileSync('roadlim.js','utf8'),c);
+  const feed=(p,h)=>c.SSRoadLim.feed(p,h,70,()=>({cls:'motorway'}));
+  assert.equal(feed(near,90),null);
+  await new Promise(r=>setImmediate(r));
+  assert.equal(feed(near,90),90);
+  assert.equal(feed(near,270),90);
+  assert.equal(feed(near,270),60);
+  c.SSRoadLim.reset();
+  assert.equal(feed([42.0001,23],90),null);
+  assert.deepEqual(requests,['lim/index.json','lim/84_46.json?v=v2']);
+});
+
+test('European boundary prefetch uses the next cell only after crossing',async()=>{
+  const requests=[];
+  const c={AbortSignal,SSWeather:{countryAt:()=> 'romania'},fetch:async url=>{
+    requests.push(url);
+    const f=url.endsWith('880,520')?70:50;
+    return {ok:true,json:async()=>[{f,b:f,g:[[44.01,26.048],[44.01,26.052]]}]};
+  }};
+  vm.runInNewContext(fs.readFileSync('roadlim.js','utf8'),c);
+  const feed=x=>c.SSRoadLim.feed([44.01,x],90,90);
+  feed(26.049);await new Promise(r=>setImmediate(r));
+  assert.equal(feed(26.049),70);
+  feed(26.051);assert.equal(feed(26.051),50);
+  assert.equal(requests.length,2);
+});

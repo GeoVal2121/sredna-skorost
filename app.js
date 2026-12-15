@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.15-8";
+  var APP_VERSION = "2026.12.15-9";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -158,11 +158,13 @@
   var warnedRoadLimit = null;
   function clearRoadWarning() {
     warnedRoadLimit = null;
+    $("roadLim").hidden = true;
+    if (window.SSRoadLim) SSRoadLim.reset();
     $("spdBox").classList.remove("limover");
   }
   function roadLimit(fix) {
     var box = $("roadLim"), lim = cfg.roadLim && window.SSRoadLim ? SSRoadLim.feed([fix.lat, fix.lon], fix.heading, tracker.speed, window.SSMap && SSMap.roadAt, function () {
-      if (lastFix && (demoTimer || (watchId != null && Date.now() - lastFix.t <= 5000))) roadLimit(lastFix);
+      if (lastFix && (demoTimer || (watchId != null && Date.now() - lastFix.t <= 3000))) roadLimit(lastFix);
     }) : null;
     box.hidden = !lim; if (lim) box.textContent = lim;
     var speed = r0(tracker.speed);

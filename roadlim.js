@@ -21,7 +21,7 @@
     return out;
   }
   // запис [напред, назад, флагове (1 еднопосочен, 2 магистрала), полилиния] → път
-  function way(r) { return { f: r[0] || (r[2] & 2 ? 140 : 0), b: r[1] || (r[2] & 2 ? 140 : 0), one: !!(r[2] & 1), g: decode(r[3]) }; }
+  function way(r) { return { f: r[0] || null, b: r[1] || null, roadClass: r[4] || (r[2] & 2 ? "motorway" : null), one: !!(r[2] & 1), g: decode(r[3]) }; }
 
   // най-близкият път до 25 м; посоката на движение избира между близки пътища и посоката на пътя
   function match(ways, p, heading, generalLimit) {
@@ -46,45 +46,73 @@
 
   // плочката под позицията (и съседната, ако сте на по-малко от ~5 км от ръба) се зарежда при нужда и остава в паметта
   var BASE = "lim/", index = null, tiles = {}, shown = null, cand = null, candN = 0;
+  var revision = "", retryIndex = 0, retryTile = {}, tileOrder = [];
+  function timeout(ms) {
+    return typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
+  }
   function tileKey(la, lo) { return Math.floor(la * 2) + "_" + Math.floor(lo * 2); }
   function ensure(p, onReady) {
-    if (index === null) {
+    if (index === null && Date.now() >= retryIndex) {
       index = false;
-      fetch(BASE + "index.json").then(function (r) { return r.json(); })
-        .then(function (j) { index = {}; j.tiles.forEach(function (k) { index[k] = 1; }); ensure(p, onReady); })
-        .catch(function () { index = null; });
+      fetch(BASE + "index.json",{cache:"no-cache",signal:timeout(8000)}).then(function (r) { return r.json(); })
+        .then(function (j) {
+          revision = j.schema === 2 ? "?v=" + j.md5 : "";
+          index = {}; j.tiles.forEach(function (k) { index[k] = 1; }); ensure(p, onReady);
+        })
+        .catch(function () { index = null; retryIndex = Date.now()+15000; if(onReady)onReady(); });
       return;
     }
     if (!index) return;
     for (var di = -1; di <= 1; di++) for (var dj = -1; dj <= 1; dj++) {
       var k = tileKey(p[0] + di * 0.05, p[1] + dj * 0.07);
-      if (!index[k] || tiles[k] !== undefined) continue;
+      if (!index[k] || tiles[k] !== undefined || Date.now()<retryTile[k]) continue;
       tiles[k] = null;
       (function (k) {
-        fetch(BASE + k + ".json").then(function (r) { return r.json(); })
-          .then(function (a) { tiles[k] = a.map(way); if (onReady) onReady(); })
-          .catch(function () { delete tiles[k]; });
+        fetch(BASE + k + ".json" + revision,{signal:timeout(15000)}).then(function (r) { return r.json(); })
+          .then(function (a) {
+            if (Array.isArray(a)) tiles[k] = a.map(way);
+            else if (a.cells && Array.isArray(a.rows)) tiles[k] = a;
+            else throw Error("Invalid road tile");
+            tileOrder.push(k);
+            if (tileOrder.length>8) delete tiles[tileOrder.shift()];
+            if (onReady) onReady();
+          })
+          .catch(function () { delete tiles[k]; retryTile[k]=Date.now()+15000; if(onReady)onReady(); });
       })(k);
     }
   }
   var regionalTiles = new Map();
+  function regionalKey(p) { return Math.floor(p[0]*20)+','+Math.floor(p[1]*20); }
   function regionalWays(p, onReady) {
     if (p[0]<30 || p[0]>=87 || p[1]<-36 || p[1]>=78) return null;
-    var key=Math.floor(p[0]*20)+','+Math.floor(p[1]*20), cached=regionalTiles.get(key);
-    if (cached && (cached.ways || Date.now()<cached.retry)) return cached.ways || null;
+    var key=regionalKey(p), cached=regionalTiles.get(key);
+    if (cached && Date.now()<cached.retry) return cached.ways || null;
     if (regionalTiles.size>=24) regionalTiles.delete(regionalTiles.keys().next().value);
-    regionalTiles.set(key,{retry:Date.now()+60000});
-    fetch('/.netlify/functions/europe-road-limits?tile='+key,{signal:AbortSignal.timeout(20000)})
+    regionalTiles.set(key,{retry:Date.now()+25000});
+    fetch('/.netlify/functions/europe-road-limits?tile='+key,{signal:timeout(22000)})
       .then(function(r){if(!r.ok)throw Error();return r.json();})
-      .then(function(ways){if(Array.isArray(ways)){regionalTiles.set(key,{ways:ways});if(onReady)onReady();}})
-      .catch(function(){});
+      .then(function(ways){
+        if(!Array.isArray(ways))throw Error();
+        regionalTiles.set(key,{ways:ways,retry:Date.now()+(ways.length?86400000:60000)});
+        if(onReady)onReady();
+      })
+      .catch(function(){regionalTiles.set(key,{retry:Date.now()+15000});});
     return null;
   }
   function waysAt(p) {
+    var tile = tiles[tileKey(p[0],p[1])];
+    if (tile && tile.cells) {
+      // Клетките включват съседните платна в радиуса на търсене и през граница на плочка.
+      var cell = Math.floor(p[0]*100)*10000 + Math.floor(p[1]*100);
+      return (tile.cells[cell] || []).map(function (i) {
+        if (Array.isArray(tile.rows[i])) tile.rows[i] = way(tile.rows[i]);
+        return tile.rows[i];
+      });
+    }
     var keys = {}, ways = [];
     for (var di = -1; di <= 1; di++) for (var dj = -1; dj <= 1; dj++) {
       var k = tileKey(p[0] + di * 0.05, p[1] + dj * 0.07);
-      if (!keys[k] && tiles[k]) { keys[k] = true; ways = ways.concat(tiles[k]); }
+      if (!keys[k] && Array.isArray(tiles[k])) { keys[k] = true; ways = ways.concat(tiles[k]); }
     }
     return ways;
   }
@@ -93,8 +121,9 @@
   function feed(p, heading, kmh, roadAt, onReady) {
     var bg = root.SSWeather && root.SSWeather.countryAt(p[1],p[0]) === 'bulgaria';
     if (bg) ensure(p, onReady);
-    var regional = regionalWays(p,onReady);
-    var bearing = kmh > 7 ? heading : null;
+    var key = tileKey(p[0],p[1]);
+    var local = bg && tiles[key] && tiles[key].cells;
+    var bearing = kmh > 7 && Number.isFinite(heading) ? heading : null;
     function generalLimit(cls) {
       if (!bg) return null;
       if (cls === "motorway") return 140;
@@ -108,11 +137,21 @@
       }
       return null;
     }
-    var v = regional ? match(regional,p,bearing,generalLimit) : undefined;
-    if (bg && regional === null) {
-      v = match(waysAt(p),p,bearing);
-      if (v === undefined) v = generalLimit(null);
+    // undefined = няма съвпадение; null = намерен е път, но лимитът е неясен.
+    var v = bg ? match(waysAt(p),p,bearing,generalLimit) : undefined;
+    var fallback = !bg || (index && (!revision || !index[key])) || Date.now()<retryIndex || Date.now()<retryTile[key];
+    if (fallback) {
+      var regional = regionalWays(p,onReady);
+      if (!bg && bearing != null) {
+        // Зареждаме следващата клетка приблизително 20 секунди преди границата.
+        var distance = Math.min(800,kmh*20/3.6)/111320, angle = bearing*Math.PI/180;
+        var ahead = [p[0]+distance*Math.cos(angle),p[1]+distance*Math.sin(angle)/Math.cos(p[0]*Math.PI/180)];
+        if (regionalKey(ahead)!==regionalKey(p)) regionalWays(ahead,onReady);
+      }
+      var remote = regional && match(regional,p,bearing,generalLimit);
+      if (regional && remote !== undefined) v = remote;
     }
+    if (bg && v === undefined && !local && fallback) v = generalLimit(null);
     v = v || null;
     if (shown === null && v !== null) { shown = v; candN = 0; return shown; }
     if (v === shown) { candN = 0; return shown; }
@@ -121,6 +160,7 @@
     return shown;
   }
 
-  var api = { feed: feed, match: match, way: way, decode: decode };
+  function reset() { shown = cand = null; candN = 0; }
+  var api = { feed: feed, reset: reset, match: match, way: way, decode: decode };
   if (typeof module !== "undefined") module.exports = api; else root.SSRoadLim = api;
 })(this);
