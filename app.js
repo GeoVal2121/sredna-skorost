@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.15-10";
+  var APP_VERSION = "2026.12.15-11";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -234,14 +234,22 @@
       var recent = lastFix && fix.t > lastFix.t && fix.t - lastFix.t <= 5000;
       var anchor = recent && lastFix.restAnchor;
       if (!anchor && recent && fix.t - lastFix.t >= 500 && lastFix.speed === null && lastFix.acc <= 20) anchor = lastFix;
-      var within = anchor && SSCore.dist([fix.lat, fix.lon], [anchor.lat, anchor.lon]) <=
-        Math.max(2, Math.min(20, Math.max(anchor.acc, fix.acc)));
-      if (within && fix.acc >= anchor.acc) {
-        fix.lat = anchor.lat; fix.lon = anchor.lon;
-      }
+      var offset = anchor && SSCore.dist([fix.lat, fix.lon], [anchor.lat, anchor.lon]);
+      var within = anchor && offset <= Math.max(2, Math.min(20, Math.max(anchor.acc, fix.acc)));
       if (within || fix.speed !== null) {
+        // Не задържаме завинаги първата точка при еднаква отчетена точност.
+        var hold = anchor && fix.acc >= anchor.acc && (within || (fix.acc > anchor.acc && offset <= fix.acc));
+        if (hold && offset > 2 && fix.acc <= 20 && fix.acc <= anchor.acc + 2) {
+          var candidate = lastFix.restCandidate;
+          if (!candidate || SSCore.dist(candidate.p, [fix.lat, fix.lon]) > 2) {
+            candidate = {p:[fix.lat, fix.lon], t:fix.t, count:1};
+          } else candidate.count++;
+          if (candidate.count >= 3 && fix.t - candidate.t >= 2000) hold = false;
+          else fix.restCandidate = candidate;
+        }
+        if (hold) { fix.lat = anchor.lat; fix.lon = anchor.lon; }
         fix.speed = 0;
-        fix.restAnchor = within && fix.acc >= anchor.acc ? anchor :
+        fix.restAnchor = hold ? anchor :
           {lat:fix.lat, lon:fix.lon, acc:fix.acc};
       }
     }

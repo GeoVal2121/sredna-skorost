@@ -123,6 +123,19 @@ for(const [i,m,v] of [[0,0,0],[1,2,0.2],[2,-2,null]]){
 }
 ingress.onFix(fix(4,{speed:1,t:restTime+3000}));
 assert.equal(feeds.at(-1).lon,east(4)[1]);assert.equal(feeds.at(-1).speed,1);
+// A stationary phone can converge away from the first fix without changing its accuracy estimate.
+const rest=(i,m,acc=12,speed=0)=>{
+  ingress.onFix(fix(m,{speed,acc,t:restTime+4000+i*1000}));
+  return feeds.at(-1);
+};
+rest(0,0);
+for(const [i,m] of [[1,-8],[2,8],[3,8.5]]) near(core.dist(base,[42,rest(i,m).lon]),0);
+const corrected=rest(4,8,12,null);
+near(core.dist(east(8),[42,corrected.lon]),0);
+assert.equal(corrected.speed,0);
+near(core.dist(east(8),[42,rest(5,45,65).lon]),0);
+near(core.dist(east(10),[42,rest(6,10,3).lon]),0);
+assert.equal(rest(7,14,3,1.4).lon,east(14)[1]);
 // Preview routes and weak fixes must not supply navigation snapping.
 const nav = read('nav.js'), nc = {route:{},active:false,Number};
 vm.createContext(nc);vm.runInContext(nav.slice(nav.indexOf('  function onFix(fix)'),nav.indexOf('  function icon(n)')),nc);
