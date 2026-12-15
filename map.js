@@ -7,7 +7,7 @@
   var routeLine = null, destMarker = null, touching = false, refollowT = null, userZoomUntil = 0, pressT = null, pressXY = null;
   var selectedPitch = null, drivingPitch = 60;
   function targetPitch() { return selectedPitch == null ? (App.cfg.headUp ? drivingPitch : 0) : selectedPitch; }
-  function roadZoom() { return targetPitch() > 25 ? 16.45 : 15; }
+  function roadZoom() { return targetPitch() > 25 ? 16.8 : 15; }
   var geoCache = {}, isDark = !!App.isDark(), fallback = null;
   function styleUrl(d) { return "https://tiles.openfreemap.org/styles/" + (d ? "fiord" : "liberty"); }
   function addDarkBuildings() {
@@ -51,6 +51,7 @@
       if (!coords) {
         coords = enc ? SSCore.decodePolyline(enc).map(function (q) { return [q[1], q[0]]; })
           : [[m.points[s.fromKey].p[1], m.points[s.fromKey].p[0]], [m.points[s.toKey].p[1], m.points[s.toKey].p[0]]];
+        coords = smoothBends(coords);
         if (enc && !directional && s.id.endsWith("r")) coords.reverse();
         geoCache[s.id] = coords;
       }
@@ -58,6 +59,65 @@
         properties: { id: s.id, shared: directional ? 0 : 1, act: act ? 1 : 0, name: s.roadName + ": " + s.from + " → " + s.to, L: s.L, limit: s.limit, up: s.upcoming ? 1 : 0 } });
     });
     return { type: "FeatureCollection", features: f };
+  }
+  // Кубични преходи само за рисуване. Кривината плавно достига нула на правата.
+  function smoothBends(points, before, after) {
+    if (points.length < 2) return points;
+    var out = [points[0]];
+    function knot(a,b,c) {
+      var sharp = {point:b, dx:0, dy:0, left:0, right:0};
+      if (!a || !c) return sharp;
+      var k = Math.cos(b[1]*Math.PI/180);
+      var x = (b[0]-a[0])*k, y = b[1]-a[1], u = (c[0]-b[0])*k, v = c[1]-b[1];
+      var prev = Math.hypot(x,y), next = Math.hypot(u,v);
+      if (!prev || !next || x*u+y*v <= 0.87*prev*next) return sharp;
+      // Широка дъга при плавна промяна на посоката. При по-рязък завой
+      // ограничаваме отместването на възела постепенно от 3 м до 1 м.
+      var angle = Math.hypot(x/prev-u/next,y/prev-v/next);
+      var offset = Math.max(1, Math.min(3, 6-20*angle));
+      if (angle < 1e-8) return sharp;
+      var radius = Math.min(prev,next,6*offset/(112000*angle));
+      var dx = (u/next-x/prev)*radius/(6*k), dy = (v/next-y/prev)*radius/6;
+      return {point:[b[0]+dx,b[1]+dy], dx:dx, dy:dy, left:radius/prev, right:radius/next};
+    }
+    function mid(a,b) { return [(a[0]+b[0])/2, (a[1]+b[1])/2]; }
+    // MapLibre приема LineString. Делим кривата по де Кастелжо до 3 см плоскост.
+    function arc(a,b,c,d,depth) {
+      var x = d[0]-a[0], y = d[1]-a[1];
+      var error = Math.max(Math.abs(x*(b[1]-a[1])-y*(b[0]-a[0])),
+                           Math.abs(x*(c[1]-a[1])-y*(c[0]-a[0])));
+      if (depth >= 8 || error <= Math.hypot(x,y)*0.03/112000) { out.push(d); return; }
+      var ab = mid(a,b), bc = mid(b,c), cd = mid(c,d);
+      var left = mid(ab,bc), right = mid(bc,cd), center = mid(left,right);
+      arc(a,ab,left,center,depth+1);
+      arc(center,right,cd,d,depth+1);
+    }
+    // Всяко отместване затихва като (1 - s/R)^3. Разделяме при края на
+    // преходите, за да останат непрекъснати и двете производни при различни дължини.
+    function span(p,q,a,b) {
+      if (!a.right && !b.left) { out.push(q); return; }
+      var cuts = [0, a.right, 1-b.left, 1].sort(function (x,y) { return x-y; });
+      function control(s,t) {
+        var l = a.right ? Math.max(0,1-s/a.right) : 0;
+        var r = b.left ? Math.max(0,1-(1-s)/b.left) : 0;
+        var w = (2*s+t)/3;
+        var u = l ? l*l*Math.max(0,1-t/a.right) : 0;
+        var v = r ? r*r*Math.max(0,1-(1-t)/b.left) : 0;
+        return [p[0]+w*(q[0]-p[0])+u*a.dx+v*b.dx, p[1]+w*(q[1]-p[1])+u*a.dy+v*b.dy];
+      }
+      for (var j=1; j<cuts.length; j++) {
+        var s=cuts[j-1], t=cuts[j];
+        if (t>s) arc(out[out.length-1],control(s,t),control(t,s),t===1 ? b.point : control(t,t),0);
+      }
+    }
+    var a = knot(before,points[0],points[1]);
+    out[0] = a.point;
+    for (var i = 1; i < points.length; i++) {
+      var b = knot(points[i-1],points[i],points[i+1] || after);
+      span(points[i-1],points[i],a,b);
+      a = b;
+    }
+    return out;
   }
   var measureKeys = [], infoPopup = null, measureMessage = null;
   function kmLabel(n) { return Number(n).toFixed(3).replace(".", ","); }
@@ -164,7 +224,7 @@
         [">", ["get", "ref_length"], 0], ["<=", ["get", "ref_length"], 6],
         ["match", ["get", "network"], ["us-highway", "us-interstate", "us-state"], false, true]],
       layout: {
-        "symbol-placement": "line", "symbol-spacing": 500,
+        "symbol-placement": "line", "symbol-spacing": 1100, "icon-padding": 38,
         "icon-image": ["match", ["get", "class"], "motorway", "motorway-number", "road-number"],
         "icon-text-fit": "both", "icon-text-fit-padding": [3, 5, 3, 5],
         "icon-rotation-alignment": "viewport", "text-rotation-alignment": "viewport",
@@ -186,16 +246,85 @@
   }
 
   // MapLibre проектира широката лента върху платното и я стеснява в далечината.
-  var wideRoute = false;
+  var wideRoute = false, roadWidths = [];
+  function roadWidth3D(layer) {
+    var match = /^(?:road|highway|bridge|tunnel)_(motorway|trunk_primary|major|secondary_tertiary|minor|street)(?:_inner|_casing)?$/.exec(layer.id);
+    if (!match || layer["source-layer"] !== "transportation") return;
+    var width = {motorway: 22, trunk_primary: 20, major: 20, secondary_tertiary: 17, minor: 14, street: 14}[match[1]];
+    var edge = layer.id.endsWith("_casing") ? 2 : 0;
+    var original = layer.paint && layer.paint["line-width"];
+    if (!Array.isArray(original) || original[0] !== "interpolate") return;
+    // Запазваме обзорните мащаби. Отблизо ширината расте заедно с пътя на картата.
+    var stops = original.slice(0, 3);
+    for (var i = 3; i < original.length && original[i] <= 14; i += 2) stops.push(original[i], original[i + 1]);
+    return { id: layer.id, original: original, driving: stops.concat(15, width / 4 + edge, 16, width / 2 + edge, 17, width + edge, 18, width * 2 + edge) };
+  }
+  // Изглаждаме и самите платна от заредените плочки. Оригиналите остават за roadSnap.
+  var bendLayers = [], bendSource, bendFrame, bendCenter, bendsVisible = false;
+  function showBends(show) {
+    if (show === bendsVisible) return;
+    bendsVisible = show;
+    bendLayers.forEach(function (layer) {
+      map.setPaintProperty(layer.id, "line-opacity", show ? 0 : (layer.paint["line-opacity"] ?? 1));
+      map.setPaintProperty("bend-" + layer.id, "line-opacity", show ? (layer.paint["line-opacity"] ?? 1) : 0);
+    });
+  }
+  function refreshBends(e) {
+    if (!bendSource || !wideRoute || map.getZoom() < 15) { bendCenter = null; showBends(false); return; }
+    if (e && e.type === "moveend" && bendCenter && bendCenter.distanceTo(map.getCenter()) < 400) return;
+    if (e && e.type === "sourcedata") {
+      if (e.sourceId === "bend-roads" && bendCenter && e.isSourceLoaded && e.tile && e.tile.state === "loaded") {
+        showBends(true);
+        return;
+      }
+      if (e.sourceId !== bendSource || !e.tile || e.tile.state !== "loaded") return;
+    }
+    if (bendFrame) return;
+    bendFrame = requestAnimationFrame(function () {
+      bendFrame = null;
+      if (!bendSource || !wideRoute || map.getZoom() < 15 || !map.getSource("bend-roads")) return;
+      var roads = map.querySourceFeatures(bendSource, {sourceLayer: "transportation",
+        filter: ["match", ["get", "class"], ["motorway","trunk","primary","secondary","tertiary"], true, false]});
+      var features = [];
+      roads.forEach(function (f) {
+        var g = f.geometry;
+        if (g.type !== "LineString" && g.type !== "MultiLineString") return;
+        features.push({type: "Feature", properties: f.properties, geometry: {type: g.type,
+          coordinates: g.type === "LineString" ? smoothBends(g.coordinates) : g.coordinates.map(function (line) { return smoothBends(line); })}});
+      });
+      if (!features.length) { bendCenter = null; showBends(false); return; }
+      bendCenter = map.getCenter();
+      map.getSource("bend-roads").setData({type:"FeatureCollection", features:features});
+    });
+  }
+  function installBends(layers) {
+    bendLayers = layers.filter(function (l) { return /_(motorway|trunk_primary|major|secondary_tertiary)(_|$)/.test(l.id) && roadWidth3D(l); });
+    bendsVisible = false;
+    bendCenter = null;
+    bendSource = bendLayers.length && bendLayers[0].source;
+    if (!bendSource) return;
+    map.addSource("bend-roads", {type:"geojson", tolerance:0.03, maxzoom:18, data:{type:"FeatureCollection", features:[]}});
+    bendLayers.forEach(function (layer) {
+      var copy = Object.assign({}, layer, {id:"bend-" + layer.id, source:"bend-roads",
+        paint: Object.assign({}, layer.paint, {"line-width":roadWidth3D(layer).driving, "line-opacity":0}),
+        layout: Object.assign({}, layer.layout, {"line-join":"round"})});
+      delete copy["source-layer"];
+      map.addLayer(copy, layer.id);
+    });
+  }
   function updateRouteWidth() {
     var wide = map.getPitch() > 25;
     if (wide === wideRoute || !map.getLayer("route-front")) return;
     wideRoute = wide;
+    if (bendSource) refreshBends();
+    roadWidths.forEach(function (road) {
+      map.setPaintProperty(road.id, "line-width", wide ? road.driving : road.original);
+    });
     ["route", "route-front"].forEach(function (source) {
       map.setPaintProperty(source, "line-width", wide ?
-        ["interpolate", ["linear"], ["zoom"], 12, 7, 16, 16] : 7);
+        ["interpolate", ["linear"], ["zoom"], 14, 5, 16, 8, 17, 12, 18, 19] : 7);
       map.setPaintProperty(source + "-case", "line-width", wide ?
-        ["interpolate", ["linear"], ["zoom"], 12, 11, 16, 19] : 11);
+        ["interpolate", ["linear"], ["zoom"], 14, 7, 16, 10, 17, 14, 18, 22] : 11);
     });
   }
 
@@ -226,6 +355,9 @@
     updateViewLabel();
     // без интернет/плочки: празен тъмен фон, но рамките, отсечките и пътят пак се виждат
     map.on("pitch", updateRouteWidth);
+    map.on("sourcedata", refreshBends);
+    map.on("zoomend", refreshBends);
+    map.on("moveend", refreshBends);
     fallback = function () { return { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": isDark ? "#2b3550" : "#eef1f4" } }] }; };
     var fbTimer = setTimeout(function () { if (!ready) { offline = true; map.setStyle(fallback()); } }, 15000);
     map.on("error", function (e) { if (!ready && !offline && /styles\/(liberty|fiord)/.test(String(e && e.error && e.error.message))) { clearTimeout(fbTimer); offline = true; map.setStyle(fallback()); } });
@@ -233,10 +365,10 @@
       addDarkBuildings();
       if (map.getSource("secs")) return;
       addRoadNumbers();
-      map.addSource("secs", { type: "geojson", data: sectionsGeo(null) });
+      map.addSource("secs", { type: "geojson", tolerance: 0.03, maxzoom: 18, data: sectionsGeo(null) });
       map.addSource("pts", { type: "geojson", data: pointsGeo() });
-      map.addSource("route", { type: "geojson", data: routeGeo(routeSplit) });
-      map.addSource("route-front", { type: "geojson", data: frontGeo() });
+      map.addSource("route", { type: "geojson", tolerance: 0.03, maxzoom: 18, data: routeGeo(routeSplit) });
+      map.addSource("route-front", { type: "geojson", tolerance: 0.03, maxzoom: 18, data: frontGeo() });
       // линиите под надписите и номерата на пътищата от картата
       // над пътищата, под надписите (в някои стилове има надписи и преди пътищата)
       var ls = map.getStyle().layers || [], lastRoad = -1;
@@ -292,6 +424,8 @@
         addBelow({ id: source, type: "line", source: source, layout: { "line-cap": "round", "line-join": "round" },
           paint: { "line-color": "#4b8ef5", "line-width": 7 } });
       });
+      roadWidths = ls.map(roadWidth3D).filter(Boolean);
+      installBends(ls);
       wideRoute = false;
       updateRouteWidth();
       var layers = map.getStyle().layers;
@@ -443,9 +577,13 @@
   var routeFrom = 0, routeHead = null, routeSplit = 0;
   var frontFrom = 0, frontHead = null, frontTime = 0;
   function routeGeo(start, end, head) {
-    var c = routeLine ? routeLine.slice(start, end).map(function (q) { return [q[1], q[0]]; }) : [];
+    function lngLat(q) { return q && [q[1], q[0]]; }
+    var c = routeLine ? routeLine.slice(start, end).map(lngLat) : [];
+    // Общата допирателна на двата слоя зависи от точките от двете страни на среза.
+    var before = !head && routeLine && lngLat(routeLine[start-1]);
+    var after = routeLine && lngLat(routeLine[end]);
     if (head) c.unshift([head[1], head[0]]);
-    return { type: "Feature", geometry: { type: "LineString", coordinates: c.length > 1 ? c : [] }, properties: {} };
+    return { type: "Feature", geometry: { type: "LineString", coordinates: c.length > 1 ? smoothBends(c, before, after) : [] }, properties: {} };
   }
   function frontGeo() {
     return routeGeo(frontFrom + 1, routeSplit + 1, frontHead);

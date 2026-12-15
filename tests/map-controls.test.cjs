@@ -14,6 +14,42 @@ ctx.App.cfg.headUp=false;assert.equal(ctx.targetPitch(),0);
 assert(source.includes('pitch: targetPitch()'));assert(source.includes('(targetPitch() - map.getPitch())'));
 console.log('PASS: 3D/2D label, toggle, selected pitch respected by following and recentering');
 
+vm.runInContext(source.slice(source.indexOf('  var wideRoute'),source.indexOf('  function init()')),ctx);
+const originalWidth=['interpolate',['linear'],['zoom'],10,3,20,18];
+const motorway={id:'road_motorway','source-layer':'transportation',paint:{'line-width':originalWidth}};
+ctx.roadWidths=[ctx.roadWidth3D(motorway)];
+const widths={};
+ctx.map.getLayer=()=>true;
+ctx.map.setPaintProperty=(id,key,value)=>{widths[id]=value};
+pitch=60;
+ctx.updateRouteWidth();
+assert(widths.road_motorway.at(-3)>widths['route-case'].at(-3),'3D route fits inside the carriageway at zoom 17');
+assert.deepEqual(widths.route,widths['route-front']);
+pitch=0;
+ctx.updateRouteWidth();
+assert.deepEqual(widths.road_motorway,originalWidth);
+assert.equal(widths.route,7);
+
+// Keep the base road until the curved geometry loads, and restore it in 2D.
+let zoom=16.8;
+ctx.bendLayers=[motorway];
+ctx.bendSource='openmaptiles';
+ctx.map.getZoom=()=>zoom;
+ctx.wideRoute=true;
+const loaded={type:'sourcedata',sourceId:'bend-roads',isSourceLoaded:true,tile:{state:'loaded'}};
+ctx.refreshBends(loaded);
+assert.equal(ctx.bendsVisible,false);
+ctx.bendCenter={};
+ctx.refreshBends(loaded);
+assert.equal(widths.road_motorway,0);
+assert.equal(widths['bend-road_motorway'],1);
+zoom=14;
+ctx.refreshBends();
+assert.equal(widths.road_motorway,1);
+assert.equal(widths['bend-road_motorway'],0);
+ctx.wideRoute=false;
+ctx.bendSource=null;
+
 // Full follow camera: slow travel and stop use the same interpolated course as the arrow.
 let camera, stopped=0;
 Object.assign(ctx,{follow:true,touching:false,hasHeading:true,car:{setLngLat(){return this},setRotation(){}},carEl:{style:{}},
