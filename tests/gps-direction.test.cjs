@@ -12,7 +12,7 @@ const ctx = { SSCore: core, SSApp: { isDark:()=>false, tracker:()=>({speed:36,ac
 ctx.window=ctx; vm.createContext(ctx);
 vm.runInContext(read('map.js').replace('  init();', `
   map = testMap; ready = true; carEl = {style:{}};
-  window.qa = {onFix, updateHeading, animPos, roadSnap, forwardPath, along,
+  window.qa = {onFix, updateHeading, animPos, roadSnap, forwardPath, along, moveRouteFront, setRoute,
     state:()=>({heading,hasHeading,anim}),
     reset:()=>{heading=0;hasHeading=false;headingAnchor=null;anim.to=null;},
     route:(line)=>{routeLine=line;routeHead=null;routeFrom=0;}};`), Object.assign(ctx,{testMap:map}));
@@ -58,6 +58,28 @@ near(core.dist(east(10),q.animPos(now+3000).p),3.5);
 now+=1000;
 q.onFix(fix(15,{heading:90,speed:0,t:sample+2000}),null);
 near(core.dist(east(15),q.animPos(now+2000).p),0);
+// A 1 Hz motorway feed used to freeze for 450 ms and leave the route behind.
+const drawn = {};
+map.getSource = id => ({setData(data){drawn[id]=data.geometry.coordinates;}});
+q.reset();
+q.setRoute(Array.from({length:120},(_,i)=>east(i*10)),false);
+for(let i=0;i<3;i++){
+  now=3000+i*1000;
+  const m=i*40;
+  q.onFix(fix(m,{heading:90,speed:40,t:sample+now}),east(m));
+  const pos=q.animPos(now+900).p;
+  if(i) assert(core.dist(q.animPos(now+700).p,pos)>6,'arrow keeps moving late in the GPS interval');
+  q.moveRouteFront(pos,now+900);
+  assert(core.dist(pos,drawn['route-front'][0].slice().reverse())<0.1);
+  assert.deepEqual(drawn['route-front'].at(-1),drawn.route[0]);
+}
+now+=1000;
+q.onFix({...fix(120,{heading:90,speed:40,t:sample+now}),lat:42+8/111320},east(120));
+q.moveRouteFront(q.animPos(now+1000).p,now+1000);
+near(core.dist(east(120),drawn['route-front'][0].slice().reverse()),0);
+q.setRoute(null,false);
+assert.equal(drawn['route-front'].length,0);
+assert.equal(drawn.route.length,0);
 now=0;
 q.reset();q.onFix(fix(0,{heading:90,speed:10}),null);
 assert.equal(q.state().anim.path,null,'stale route ignored when off route');

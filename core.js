@@ -76,6 +76,7 @@
 
   function Tracker(model, opts) {
     this.m = model;
+    this.lineOf = opts && opts.lineOf;
     this.margin = (opts && opts.margin != null) ? opts.margin : 3;
     this.reset();
   }
@@ -91,6 +92,7 @@
     var ev = [], p = [fix.lat, fix.lon], self = this;
     if (fix.acc != null && fix.acc > 100) return ev; // твърде неточна позиция
     var v = Number.isFinite(fix.speed) && fix.speed >= 0 && fix.speed < 90 ? fix.speed : null;
+    var previous = this.last, previousOdo = this.odo;
     var nativeSpeed = v;
     var estimated = false;
     if (this.last) {
@@ -141,6 +143,23 @@
       if (d < r) {
         if (!n) n = this.near[k] = { min: d, t: fix.t, odo: this.odo, p: p, passed: false };
         else if (d < n.min) { n.min = d; n.t = fix.t; n.odo = this.odo; n.p = p; }
+        if (!n.passed && this.lineOf && pt.src !== "approx" && previous && dt <= 3 &&
+            Number.isFinite(previous.acc) && Number.isFinite(fix.acc) &&
+            previous.acc <= 20 && fix.acc <= 20 && dd >= Math.max(4, previous.acc, fix.acc) &&
+            dd / dt < 90 && (v == null || v >= 2) && d <= dd + 46) {
+          var crossing = this.crossing(pt, previous.p, p);
+          if (crossing) {
+            n.passed = true;
+            n.t = previous.t + crossing.fraction * (fix.t - previous.t);
+            n.odo = previousOdo + crossing.fraction * (this.odo - previousOdo);
+            n.p = pt.p;
+            this.pass(k, n, ev);
+            if (crossing.sec && !this.active) {
+              this.adopt(crossing.sec, n.t, (this.odo - n.odo) / 1000, false);
+              ev.push({ type: "enter", sec: crossing.sec });
+            }
+          }
+        }
         if (!n.passed && d > n.min + Math.max(80, r * 0.15)) { n.passed = true; this.pass(k, n, ev); }
       } else if (n) {
         if (!n.passed) this.pass(k, n, ev);
@@ -185,6 +204,32 @@
       }
     }
     return ev;
+  };
+
+  // Пресичане на рамката между две измервания по посоката на местното платно.
+  Tracker.prototype.crossing = function (pt, before, after) {
+    var course = bearing(before, after), best = null;
+    for (var i = 0; i < this.m.sections.length; i++) {
+      var sec = this.m.sections[i], entering = sec.fromKey === pt.key;
+      if (!entering && !(this.active && this.active.sec === sec && sec.toKey === pt.key)) continue;
+      var line = this.lineOf(sec);
+      if (!line || line.length < 2) continue;
+      var step = entering ? 1 : -1, start = entering ? 0 : line.length - 1;
+      var gate = line[start], j = start + step;
+      while (line[j + step] && dist(gate, line[j]) < 30) j += step;
+      if (dist(gate, pt.p) > 30) continue;
+      var angle = entering ? bearing(gate, line[j]) : bearing(line[j], gate);
+      var alignment = Math.cos(rad(course - angle));
+      if (alignment < 0.85 || (best && (!entering || (best.sec && alignment <= best.alignment)))) continue;
+      var a = dist(gate, before) * Math.cos(rad(bearing(gate, before) - angle));
+      var b = dist(gate, after) * Math.cos(rad(bearing(gate, after) - angle));
+      if (a > 0 || b < 0 || b <= a) continue;
+      var fraction = -a / (b - a);
+      var point = [before[0] + fraction * (after[0] - before[0]), before[1] + fraction * (after[1] - before[1])];
+      if (dist(point, gate) > 16) continue;
+      best = { fraction: fraction, alignment: alignment, sec: entering ? sec : null };
+    }
+    return best;
   };
 
   Tracker.prototype.sectionAhead = function (key, p) {

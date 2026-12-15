@@ -219,17 +219,22 @@
       addRoadNumbers();
       map.addSource("secs", { type: "geojson", data: sectionsGeo(null) });
       map.addSource("pts", { type: "geojson", data: pointsGeo() });
-      map.addSource("route", { type: "geojson", data: routeGeo() });
+      map.addSource("route", { type: "geojson", data: routeGeo(routeSplit) });
+      map.addSource("route-front", { type: "geojson", data: frontGeo() });
       // линиите под надписите и номерата на пътищата от картата
       // над пътищата, под надписите (в някои стилове има надписи и преди пътищата)
       var ls = map.getStyle().layers || [], lastRoad = -1;
       ls.forEach(function (l, i) { if (l.type === "line" && /highway|road|transportation|motorway/.test(l.id)) lastRoad = i; });
       var sym = ls.filter(function (l, i) { return l.type === "symbol" && i > lastRoad; })[0], below = sym ? sym.id : undefined;
       var addBelow = function (l) { map.addLayer(l, below); };
-      addBelow({ id: "route-case", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#1557b0", "line-width": 11, "line-opacity": 0.9 } });
-      addBelow({ id: "route", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#4b8ef5", "line-width": 7 } });
+      ["route", "route-front"].forEach(function (source) {
+        addBelow({ id: source + "-case", type: "line", source: source, layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#1557b0", "line-width": 11, "line-opacity": 0.9 } });
+      });
+      ["route", "route-front"].forEach(function (source) {
+        addBelow({ id: source, type: "line", source: source, layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#4b8ef5", "line-width": 7 } });
+      });
       // предстоящите (още непуснати) отсечки: сива прекъсната линия; работещите – ярко оранжеви
       addBelow({ id: "secs-up", type: "line", source: "secs", filter: ["all", ["==", ["get", "up"], 1], ["!=", ["get", "act"], 1]],
         paint: { "line-color": isDark ? "#a3abbd" : "#8a9099", "line-dasharray": [2, 1], "line-opacity": 1,
@@ -417,28 +422,43 @@
     pin.onclick=function(e){e.stopPropagation();popup.remove();SSNav.onLongPress([ll.lat,ll.lng]);};
   }
   // показва се само оставащият път: от текущата позиция до края
-  var routeFrom = 0, routeHead = null;
-  function routeGeo() {
-    if (!routeLine) return { type: "Feature", geometry: { type: "LineString", coordinates: [] }, properties: {} };
-    var c = routeLine.slice(routeFrom + (routeHead ? 1 : 0)).map(function (q) { return [q[1], q[0]]; });
-    if (routeHead) c.unshift([routeHead[1], routeHead[0]]);
+  var routeFrom = 0, routeHead = null, routeSplit = 0;
+  var frontFrom = 0, frontHead = null, frontTime = 0;
+  function routeGeo(start, end, head) {
+    var c = routeLine ? routeLine.slice(start, end).map(function (q) { return [q[1], q[0]]; }) : [];
+    if (head) c.unshift([head[1], head[0]]);
     return { type: "Feature", geometry: { type: "LineString", coordinates: c.length > 1 ? c : [] }, properties: {} };
+  }
+  function frontGeo() {
+    return routeGeo(frontFrom + 1, routeSplit + 1, frontHead);
+  }
+  function nearestRoutePoint(p, start, end) {
+    var best = null;
+    for (var i = Math.max(0, start); i < Math.min(end, routeLine.length - 1); i++) {
+      var hit = proj(p, routeLine[i], routeLine[i + 1]);
+      if (!best || hit.d < best.d) { best = hit; best.index = i; }
+    }
+    return best;
   }
   function trimRoute(p) {
     if (!routeLine || routeLine.length < 2) return;
-    var k = Math.cos(p[0] * Math.PI / 180), best = -1, bd = Infinity, bq = null;
-    function scan(i0, i1) {
-      for (var i = i0; i < i1; i++) {
-        var a = routeLine[i], b = routeLine[i + 1], ax = a[1] * k, ay = a[0], dx = b[1] * k - ax, dy = b[0] - ay, l = dx * dx + dy * dy;
-        var t = l ? Math.max(0, Math.min(1, ((p[1] * k - ax) * dx + (p[0] - ay) * dy) / l)) : 0, q = [ay + t * dy, (ax + t * dx) / k], d = SSCore.dist(p, q);
-        if (d < bd) { bd = d; best = i; bq = q; }
-      }
+    var hit = nearestRoutePoint(p, routeFrom, routeFrom + 300);
+    if (!hit || hit.d > 60) hit = nearestRoutePoint(p, 0, routeLine.length - 1);
+    if (hit.d > 60) return;
+    routeFrom = hit.index; routeHead = hit.q;
+  }
+  // Само късият участък до стрелката се прерисува между GPS измерванията.
+  function moveRouteFront(p, now) {
+    if (!ready || !routeHead || now - frontTime < 50) return;
+    frontTime = now;
+    var hit = nearestRoutePoint(p, routeFrom - 12, routeFrom + 12);
+    if (!hit || hit.d > 35 || (frontHead && SSCore.dist(frontHead, hit.q) < 0.3)) return;
+    frontHead = hit.q; frontFrom = hit.index;
+    if (frontFrom >= routeSplit - 8 && routeSplit < routeLine.length - 1) {
+      routeSplit = Math.min(frontFrom + 64, routeLine.length - 1);
+      map.getSource("route").setData(routeGeo(routeSplit));
     }
-    scan(routeFrom, Math.min(routeLine.length - 1, routeFrom + 300)); // напред от последната позиция
-    if (bd > 60) scan(0, routeLine.length - 1);                          // след отклонение / нов маршрут
-    if (bd > 60) return;
-    routeFrom = best; routeHead = bq;
-    if (ready) map.getSource("route").setData(routeGeo());
+    map.getSource("route-front").setData(frontGeo());
   }
 
   function bearingDeg(a, b) {
@@ -486,7 +506,7 @@
     var dt = (now - anim.t0) / 1000 + anim.age;
     anim.dr = dt > 3;
     if (anim.path && anim.v > 0.7) {
-      var predicted = anim.v * Math.min(dt, anim.horizon);
+      var predicted = anim.v * anim.horizon;
       var a = along(anim.path, anim.bridge != null ? (anim.bridge + predicted) * t : predicted);
       if (anim.bridge != null) return { p: a.p, h: lerpAngle(anim.h0, a.h == null ? h1 : a.h, t), t: t };
       g = a.p; if (a.h != null) h1 = a.h;
@@ -511,6 +531,7 @@
     raf = null; if (!anim.to) return;
     var now = performance.now(), c = animPos(now);
     car.setLngLat([c.p[1], c.p[0]]).setRotation(c.h);
+    if (anim.onRoute) moveRouteFront(c.p, now);
     carEl.style.opacity = anim.dr || anim.uncertain || !hasHeading ? "0.55" : "";
     if (follow && !touching) {
       var up = App.cfg.headUp;
@@ -597,8 +618,9 @@
     if (speed == null && tracker.speedValid && tracker.speedEstimated) speed = tracker.speed / 3.6;
     var canSnap = accurate && hasHeading && Number.isFinite(speed) && speed >= 2;
     var snapLimit = Math.min(20, Math.max(5, fix.acc));
+    anim.onRoute = !!snap && accurate;
+    if (anim.onRoute) trimRoute(snap);
     if (snap && canSnap && SSCore.dist(raw, snap) <= snapLimit) {
-      trimRoute(snap);
       path = forwardPath(null, hh, true);
       // A planned route is not evidence that the vehicle follows it (or its direction).
       if (!path || path.length < 2 || along(path, 0).h == null || Math.abs(((along(path, 0).h - heading + 540) % 360) - 180) > 50) {
@@ -642,7 +664,8 @@
       Math.abs(((hh - anim.course + 540) % 360) - 180) <= 12 && interval > 0 && interval <= 2;
     anim.horizon = steady && age < 0.35 ? Math.min(0.35, interval) : 0;
     anim.sampleTime = fix.t; anim.course = hh;
-    anim.dur = stopped ? 1 : steady ? Math.min(550, Math.max(100, interval * 550)) : 100;
+    var moving = anim.to && accurate && !anim.uncertain && speed >= 0.7 && interval > 0 && interval <= 2;
+    anim.dur = stopped ? 1 : moving ? Math.min(1000, interval * 1000) : 100;
     anim.from = cur.p; anim.h0 = cur.h; anim.to = p; anim.h1 = heading; anim.t0 = now;
     anim.v = accurate && hasHeading && Number.isFinite(speed) && !stopped ? speed : 0; anim.vh = heading; anim.lastFix = now;
     anim.age = age;
@@ -694,7 +717,12 @@
 
   function setRoute(line, fit) {
     if (window.SSGoogle && SSGoogle.active()) SSGoogle.route(line);
-    routeLine = line; routeFrom = 0; routeHead = null; if (ready) map.getSource("route").setData(routeGeo());
+    routeLine = line; routeFrom = 0; routeHead = null;
+    routeSplit = 0; frontFrom = 0; frontHead = null; frontTime = 0;
+    if (ready) {
+      map.getSource("route").setData(routeGeo(0));
+      map.getSource("route-front").setData(frontGeo());
+    }
     if (line && fit && map) {
       var b = new maplibregl.LngLatBounds(); line.forEach(function (q) { b.extend([q[1], q[0]]); });
       setFollow(false); clearTimeout(refollowT);

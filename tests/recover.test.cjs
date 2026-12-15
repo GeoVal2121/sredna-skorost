@@ -6,6 +6,23 @@ function lineOf(s) {
   const dir = DG[s.id], enc = dir || G[parseInt(s.id, 10)];
   let L = C.decodePolyline(enc); if (!dir && /r$/.test(s.id)) L = L.slice().reverse(); return L;
 }
+// Първият GPS отчет след рамката трябва да отвори панела и в двете посоки.
+for (const sec of m.sections) {
+  const line = lineOf(sec), gate = line[0];
+  const next = line.find(p => C.dist(gate, p) > 30);
+  const tr = new C.Tracker(m, {lineOf});
+  function sample(metres, t) {
+    const p = gate.map((x, i) => x + (next[i] - x) * metres / C.dist(gate, next));
+    return tr.feed({lat:p[0], lon:p[1], speed:40, acc:3, t});
+  }
+  sample(-20, 1000);
+  assert.equal(tr.active, null);
+  const events = sample(20, 2000);
+  assert.equal(tr.activeState(2000)?.sec.id, sec.id, sec.from + ' → ' + sec.to);
+  assert.ok(Math.abs(tr.active.t0 - 1500) < 5);
+  assert.equal(events.filter(e => e.type === 'enter').length, 1);
+  assert.ok(!sample(60, 3000).some(e => e.type === 'enter'));
+}
 function drive(ids, v, gap) { // gap: [от, до] секунди без GPS
   const tr = new C.Tracker(m, { margin: 3 }), evs = [];
   let path = []; ids.forEach(id => { path = path.concat(lineOf(m.sections.find(s => s.id === id))); });

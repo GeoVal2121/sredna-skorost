@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.15-5";
+  var APP_VERSION = "2026.12.15-6";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -29,7 +29,7 @@
   function rebuild() {
     if (!model) {
       model = SSCore.buildModel(SS_DATA, overrides());
-      tracker = new SSCore.Tracker(model, { margin: +cfg.margin });
+      tracker = new SSCore.Tracker(model, { margin: +cfg.margin, lineOf: lineOf });
     } else { // обновява точките на място, без да прекъсва текущата отсечка
       for (var k in model.points) { model.points[k].p = SS_DATA.points[k]; model.points[k].src = (SS_DATA.official || []).indexOf(k) >= 0 ? "bgtoll" : (SS_DATA.exact || []).indexOf(k) >= 0 ? "osm" : "approx"; }
       SSCore.applyOverrides(model.points, overrides());
