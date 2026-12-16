@@ -178,6 +178,7 @@
   // Град първо, после бул./ул./пл. и номер: „гр. Пловдив, бул. „България“ 12“
   function cityFirst(town, line) { return [town, line].filter(Boolean).join(", "); }
   function fmtPhoton(p) {
+    if(p.countrycode&&p.countrycode.toUpperCase()!=="BG")return europeanLabel(p);
     var k = p.osm_key, v = p.osm_value, sofia = p.state === "София-град", town = p.city || p.town || p.village || (sofia ? "София" : "");
     var townL = townLabel(town, p), reg = sofia ? "" : region(p.state);
     var where = [p.district || "", reg].filter(Boolean);
@@ -223,6 +224,71 @@
   }
   function addressKey(s) {
     return s.toLowerCase().replace(/[„“”",.№]/g," ").trim().replace(/\s+/g," ");
+  }
+  function europeanKey(s){
+    return s.toLowerCase().normalize("NFD").replace(/\p{Mn}/gu,"").replace(/[ßłøıđς]/g,c=>({"ß":"ss","ł":"l","ø":"o","ı":"i","đ":"d","ς":"σ"})[c]).trim();
+  }
+  var countries=typeof Intl.DisplayNames==="function"?new Intl.DisplayNames(["bg"],{type:"region"}):null;
+  function countryLabel(code){
+    return countries&&/^[A-Z]{2}$/.test(code)?countries.of(code):code;
+  }
+  function europeanCities(rows,query,near){
+    var q=europeanKey(query),hits=[];
+    for(var [name,code,y,x,pop,aliases] of rows){
+      if(!aliases.some(a=>a.startsWith(q)))continue;
+      var p=[y,x], km=dist(p,near)/1000;
+      hits.push({main:name,raw:name,sub:countryLabel(code),country:code,p:p,kind:"place",ico:"◉",rank:aliases.includes(q)?-2:0,km:km,pop:pop});
+    }
+    hits.sort((a,b)=>a.rank-b.rank||b.pop/(b.km+25)-a.pop/(a.km+25));
+    var shown=hits.slice(0,30);
+    for(var r of shown)if(shown.some(s=>s!==r&&r.main===s.main&&r.country===s.country))r.sub+=" · "+Math.round(r.km)+" км";
+    return shown;
+  }
+  function splitEuropeanAddress(rows,query){
+    var words=query.trim().replace(/^(?:гр\.?|град|с\.|село)\s+/i,"").split(/[,\s]+/);
+    for(var i=Math.min(words.length-1,5);i>0;i--){
+      var city=europeanKey(words.slice(0,i).join(" "));
+      var row=rows.find(r=>r[5].includes(city));
+      if(!row)continue;
+      var rest=words.slice(i).join(" ").replace(/\s+№\s*/," ");
+      var parts=/^(.+?)\s+(\d+(?:[-/]\d+)?\p{L}?)$/u.exec(rest);
+      return {row:row,street:parts?parts[1]:rest,number:parts?parts[2]:""};
+    }
+    return null;
+  }
+  function europeanLabel(p){
+    var town=p.city||p.town||p.village||p.hamlet||"",country=countryLabel(p.countrycode.toUpperCase());
+    var where=[p.postcode,p.district,p.state,country].filter(Boolean).join(" · ");
+    var house=p.housenumber&&p.street;
+    var road=p.type==="street"||p.osm_key==="highway"||p.osm_value==="square";
+    var line=house?p.street+" "+p.housenumber:p.name||p.street||town;
+    var kind=house?"addr":road?"street":p.osm_key==="place"?"place":"poi";
+    return {main:house||road?cityFirst(town,line):line,sub:where,kind:kind,rank:house?-3:road?2:kind==="place"?0:5,town:town,line:line};
+  }
+  function europeanMatches(features,city,st,num,partial){
+    var hits=[],seen=new Set(),needle=europeanKey(st),number=europeanKey(num).replace(/\s/g,"");
+    for(var f of features){
+      var p=f.properties,xy=f.geometry?.coordinates;
+      if(!p||p.countrycode?.toUpperCase()!==city.country.toUpperCase()||!Array.isArray(xy)||!xy.slice(0,2).every(Number.isFinite)||xy.length<2)continue;
+      var point=[xy[1],xy[0]],l=europeanLabel(p),town=europeanKey(l.town);
+      var same=town&&[city.name,city.native].some(s=>s&&europeanKey(s)===town);
+      if(dist(city.p,point)>(same?40000:city.pop>=300000?18000:city.pop>=30000?9000:4000))continue;
+      var value=europeanKey(String(p.housenumber||"")).replace(/\s/g,""),sub=l.sub;
+      if(number){
+        if(l.kind!=="addr"||europeanKey(p.street)!==needle)continue;
+        var range=/^(\d+)[–-](\d+)$/.exec(value);
+        var within=range&&/^\d+$/.test(number)&&+number>=+range[1]&&+number<=+range[2];
+        if(value!==number&&!within&&!(partial&&value.startsWith(number)))continue;
+        if(within)sub="Диапазон от номера · "+sub;
+      }else if(l.kind!=="street"||!l.line)continue;
+      var key=l.line+"|"+(l.town||city.name);
+      if(seen.has(key))continue;
+      seen.add(key);
+      var main=cityFirst(l.town||city.name,l.line);
+      hits.push({main:main,name:main,line:l.line,raw:l.line,sub:sub,p:point,native:l.town,ico:number?"№":"═",
+        exact:!!number&&value===number&&same,rank:number?(value===number?-1:1):europeanKey(l.line)===needle?-1:0});
+    }
+    return sortResults(hits);
   }
   function streetKey(s) {
     return addressKey(s).replace(/^(?:булевард|бул|улица|ул|площад|пл) /,"");
@@ -278,6 +344,10 @@
   // Nominatim (addressdetails=1, accept-language=bg)
   function fmtNominatim(it) {
     var a = it.address || {}, town = a.city || a.town || a.village || a.hamlet || "", road = a.road || a.pedestrian || a.square || "";
+    if(a.country_code&&a.country_code.toLowerCase()!=="bg"){
+      var text=[road||it.name,a.house_number].filter(Boolean).join(" ");
+      return {main:cityFirst(town,text)||it.display_name,sub:[a.postcode,a.state,a.country].filter(Boolean).join(" · "),exact:!!a.house_number,p:[+it.lat,+it.lon],town:town,line:text};
+    }
     var townL = town ? settlement(town, a.city ? "city" : a.town ? "town" : "village") : "";
     var line = road ? street(road, a.square && !a.road ? "square" : "residential") + (a.house_number ? " " + a.house_number : "") : (it.name || "");
     var sub = [a.house_number ? "адрес" : road ? "улица" : "място", a.suburb || "", region(a.state)].filter(Boolean).join(" · ");
@@ -285,6 +355,6 @@
   }
 
   var api = { findSettlements: findSettlements, sortResults: sortResults, fmtPhoton: fmtPhoton, fmtNominatim: fmtNominatim, street: street, settlement: settlement, buildRoute: buildRoute, progress: progress, instruction: instruction, distText: distText, distSpeech: distSpeech, sectionsOnRoute: sectionsOnRoute, project: project, cum: cum };
-  Object.assign(api,{addresses,addressCities,numberKey,streetKey,addressKey});
+  Object.assign(api,{addresses,addressCities,numberKey,streetKey,addressKey,europeanCities,europeanKey,europeanMatches,splitEuropeanAddress});
   if (typeof module !== "undefined") module.exports = api; else root.SSNavCore = api;
 })(this);
