@@ -212,14 +212,68 @@
     if (prefix) q = q.slice(prefix[0].length);
     if (!q) return [];
     var matches = [];
-    rows.forEach(function (r) {
+    rows.forEach(function (r, index) {
       if (type && r[2] !== type) return;
       var names = [r[0].toLowerCase(), r[1].toLowerCase()];
       if (!names.some(function (n) { return n.includes(q); })) return;
       matches.push({ main: r[2] + " " + r[0], raw: r[0], sub: "общ. " + r[3] + " · обл. " + r[4] + (r[7] ? " · ЕКАТТЕ " + r[7] : ""),
-        p: [r[5], r[6]], country: "bg", ico: "◉", kind: "place", rank: names.includes(q) ? -2 : r[2] === "гр." ? 0 : 0.5 });
+        p: [r[5], r[6]], cityIndex:index, country: "bg", ico: "◉", kind: "place", rank: names.includes(q) ? -2 : r[2] === "гр." ? 0 : 0.5 });
     });
     return sortResults(matches);
+  }
+  function addressKey(s) {
+    return s.toLowerCase().replace(/[„“”",.№]/g," ").trim().replace(/\s+/g," ");
+  }
+  function streetKey(s) {
+    return addressKey(s).replace(/^(?:булевард|бул|улица|ул|площад|пл) /,"");
+  }
+  function numberKey(s) {
+    return addressKey(s).replace(/^номер /,"").replace(/\s/g,"").replace(/a/g,"а");
+  }
+  function addressCities(rows,query) {
+    var q=addressKey(query).replace(/^(?:гр|град|село|с) /,""), best=0, matches=[];
+    rows.forEach(function(r,i){
+      for(var name of [r[0],r[1]]){
+        var city=addressKey(name);
+        if(city.length<best)continue;
+        var rest=q.startsWith(city+" ")?q.slice(city.length+1):q.endsWith(" "+city)?q.slice(0,-city.length-1):"";
+        if(!rest)continue;
+        if(city.length>best){best=city.length;matches=[];}
+        matches.push({cityIndex:i,label:r[2]+" "+r[0],sub:"общ. "+r[3]+" · обл. "+r[4],query:rest});
+        break;
+      }
+    });
+    return matches;
+  }
+  function addresses(rows,city,query,num,free,showNumbers){
+    var q=streetKey(query), n=numberKey(num||""), hits=[], seen=new Map();
+    var type=/^(булевард|бул|улица|ул|площад|пл) /.exec(addressKey(query));
+    if(free&&/^\d+[а-яa-z]?$/.test(q)){n=numberKey(q);q="без име на улица";}
+    var suffix=free&&/^(.*?) (?:номер )?(\d+(?:-\d+)?\s*[а-яa-z]?)$/.exec(q);
+    for(var row of rows){
+      var line=row[0], key=streetKey(line), number=n;
+      if(type&&/^(ул|бул|пл)\./.test(line)&&!line.startsWith(type[1].slice(0,2)))continue;
+      var part=q;
+      if(suffix&&key!==q){part=suffix[1];number=numberKey(suffix[2]);}
+      if(!part||!key.includes(part))continue;
+      var numbered=number||showNumbers, list=numbered?row[4]:[row];
+      for(var entry of list){
+        var value=number?numberKey(entry[0]):"";
+        if(number&&!value.startsWith(number))continue;
+        var main=city.label+", "+line+(numbered?" № "+entry[0]:"");
+        var hit={main:main,name:main,line:line,raw:line,p:[entry[1],entry[2]],kind:numbered?"addr":"street",ico:numbered?"№":"═",
+          sub:[city.sub,entry[3]?"Населено място по близост":""].filter(Boolean).join(" · "),
+          exact:!!number&&number===value,rank:(key===part?-4:key.startsWith(part)?-3:-2)+(number&&number!==value?1:0)};
+        var prev=seen.get(main);
+        if(prev){
+          if(hits.some(r=>r.main===main&&Math.hypot(r.p[0]-entry[1],.74*(r.p[1]-entry[2]))<.0004))continue;
+          if(!prev.variant)prev.sub+=" · "+prev.p.map(v=>v.toFixed(5)).join(", ");
+          prev.variant=true;hit.sub+=" · "+hit.p.map(v=>v.toFixed(5)).join(", ");
+        }else seen.set(main,hit);
+        hits.push(hit);
+      }
+    }
+    return sortResults(hits);
   }
   // Nominatim (addressdetails=1, accept-language=bg)
   function fmtNominatim(it) {
@@ -231,5 +285,6 @@
   }
 
   var api = { findSettlements: findSettlements, sortResults: sortResults, fmtPhoton: fmtPhoton, fmtNominatim: fmtNominatim, street: street, settlement: settlement, buildRoute: buildRoute, progress: progress, instruction: instruction, distText: distText, distSpeech: distSpeech, sectionsOnRoute: sectionsOnRoute, project: project, cum: cum };
+  Object.assign(api,{addresses,addressCities,numberKey,streetKey,addressKey});
   if (typeof module !== "undefined") module.exports = api; else root.SSNavCore = api;
 })(this);
