@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.18-2";
+  var APP_VERSION = "2026.12.18-3";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -254,6 +254,7 @@
       }
     }
     lastFix = fix;
+    if (window.SSReports && !demoTimer && watchId != null) window.SSReports.update(fix);
     var evs = tracker.feed(fix);
     evs.forEach(onEvent);
     if (!tracker.active && !demoTimer) recover(fix, previous);
@@ -294,7 +295,7 @@
   }
   function stop() {
     if (watchId != null) navigator.geolocation.clearWatch(watchId);
-    watchId = null; clearRoadWarning(); stopDemo(); hush();
+    watchId = null; window.SSReports?.stop(); clearRoadWarning(); stopDemo(); hush();
     if (wake) { try { wake.release(); } catch (e) { } wake = null; }
     $("go").textContent = "Старт"; $("go").classList.remove("on");
     $("gps").textContent = "GPS: изкл."; $("gps").className = "chip";
@@ -441,18 +442,6 @@
   $("go").onclick = function () {
     if (watchId != null || demoTimer) { stop(); store.set("run", null); } else { start(); store.set("run", Date.now()); }
   };
-  // UI trial only: no reporting requests, GPS access or persistent storage.
-  $("reportBtn").onclick = function () { $("reportNotice").hidden = true; $("reportPanel").showModal(); };
-  $("reportClose").onclick = function () { $("reportPanel").close(); };
-  $("reportPanel").onclick = function (e) { if (e.target === this) this.close(); };
-  document.querySelectorAll("[data-report]").forEach(function (button) {
-    button.onclick = function () {
-      $("reportPanel").close();
-      $("reportMessage").textContent = "Тест: " + button.dataset.report + " — не се изпраща.";
-      $("reportNotice").hidden = false;
-    };
-  });
-  $("reportUndo").onclick = function () { $("reportNotice").hidden = true; toast("Тестовият сигнал е отменен."); };
   $("shareBtn").onclick = async function () {
     var url = "https://sredna-skorost.netlify.app/";
     if (navigator.share) {

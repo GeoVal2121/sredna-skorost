@@ -379,6 +379,9 @@ body.navigating #installEntry,body:has(#go.on) #installEntry{display:none}
 
 #reportPanel{position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:480px;max-height:90dvh;overflow:auto;border:0;border-radius:24px 24px 0 0;padding:14px max(16px,var(--sl)) calc(16px + var(--sb));background:var(--panel);color:var(--tx)}
 #reportPanel{background:#fff}html.dark #reportPanel{background:#26314f}
+#reportTypes[hidden]{display:none}
+.road-report{display:grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid #fff;border-radius:50%;background:var(--panel);box-shadow:0 1px 5px #0005;font-size:21px}
+#reportVotes button{min-height:44px;padding:8px 18px}
 #reportPanel::backdrop{background:#0005}
 #reportPanel h3{margin:0 0 14px;font-size:21px}
 .reportChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -551,11 +554,15 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
 
 <dialog id="reportPanel" aria-labelledby="reportTitle">
   <h3 id="reportTitle">Сигнализирай</h3>
-  <div class="reportChoices">
-    <button type="button" data-report="Полиция"><span aria-hidden="true">👮</span>Полиция</button>
-    <button type="button" data-report="Инцидент"><span aria-hidden="true">⚠️</span>Инцидент</button>
-    <button type="button" data-report="Мобилна камера"><span><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 30V53M30 33L13 56M30 33L47 56" fill="none" stroke="#334155" stroke-width="4" stroke-linecap="round"/><rect x="10" y="6" width="40" height="26" rx="5" fill="#475569" stroke="#17233b" stroke-width="2"/><circle cx="36" cy="19" r="8" fill="#bfdbfe" stroke="#17233b" stroke-width="3"/><circle cx="36" cy="19" r="3" fill="#2563eb"/><rect x="16" y="12" width="8" height="5" rx="1" fill="#e2e8f0"/></svg></span>Мобилна камера</button>
+  <div id="reportTypes" class="reportChoices">
+    <button type="button" data-report="police"><span aria-hidden="true">👮</span>Полиция</button>
+    <button type="button" data-report="incident"><span aria-hidden="true">⚠️</span>Инцидент</button>
+    <button type="button" data-report="camera"><span><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 30V53M30 33L13 56M30 33L47 56" fill="none" stroke="#334155" stroke-width="4" stroke-linecap="round"/><rect x="10" y="6" width="40" height="26" rx="5" fill="#475569" stroke="#17233b" stroke-width="2"/><circle cx="36" cy="19" r="8" fill="#bfdbfe" stroke="#17233b" stroke-width="3"/><circle cx="36" cy="19" r="3" fill="#2563eb"/><rect x="16" y="12" width="8" height="5" rx="1" fill="#e2e8f0"/></svg></span>Мобилна камера</button>
   </div>
+  <div id="reportVotes" hidden><button id="reportYes" type="button">Да</button> <button id="reportNo" type="button">Вече го няма</button></div>
+  <p class="mut">При подаване или потвърждение изпращаме GPS позицията ти. Сигналът се вижда на картата. Имаш 5 секунди за отмяна.</p>
+  <label><input id="reportNearby" type="checkbox" autocomplete="off"> Близки сигнали и предупреждения</label>
+  <p class="mut">При включване се изпраща приблизителен район по време на проследяване.</p>
   <button id="reportClose" type="button">Отказ</button>
 </dialog>
 <div id="reportNotice" hidden><span id="reportMessage" role="status" aria-live="polite"></span><button id="reportUndo" type="button">Отмени</button></div>
@@ -573,26 +580,27 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
 <div class="toast" id="toast"></div>
 
 </div>
-<script defer src="install.js?v=2026.12.18-2"></script>
-<script defer src="viewport.js?v=2026.12.18-2"></script>
-<script defer src="towns.js?v=2026.12.18-2"></script>
-<script defer src="data.js?v=2026.12.18-2"></script>
-<script defer src="road-countries.js?v=2026.12.18-2"></script>
-<script defer src="roadlim.js?v=2026.12.18-2"></script>
+<script defer src="install.js?v=2026.12.18-3"></script>
+<script defer src="viewport.js?v=2026.12.18-3"></script>
+<script defer src="towns.js?v=2026.12.18-3"></script>
+<script defer src="data.js?v=2026.12.18-3"></script>
+<script defer src="road-countries.js?v=2026.12.18-3"></script>
+<script defer src="roadlim.js?v=2026.12.18-3"></script>
 <script defer src="eu-cameras.js"></script>
-<script defer src="cameras.js?v=2026.12.18-2"></script>
-<script defer src="geometry.js?v=2026.12.18-2"></script>
-<script defer src="direction-geometry.js?v=2026.12.18-2"></script>
+<script defer src="cameras.js?v=2026.12.18-3"></script>
+<script defer src="geometry.js?v=2026.12.18-3"></script>
+<script defer src="direction-geometry.js?v=2026.12.18-3"></script>
 <script defer src="eu-tracks.js"></script>
-<script defer src="core.js?v=2026.12.18-2"></script>
-<script defer src="app.js?v=2026.12.18-2"></script>
+<script defer src="core.js?v=2026.12.18-3"></script>
+<script defer src="app.js?v=2026.12.18-3"></script>
+<script defer src="reports.js?v=2026.12.18-3"></script>
 <script defer src="lib/maplibre-gl.js?v=45a9b07a9189"></script>
-<script defer src="feed-areas.js?v=2026.12.18-2"></script>
-<script defer src="weather-zones.js?v=2026.12.18-2"></script>
-<script defer src="weather.js?v=2026.12.18-2"></script>
-<script defer src="google-driving.js?v=2026.12.18-2"></script>
-<script defer src="map.js?v=2026.12.18-2"></script>
-<script defer src="navcore.js?v=2026.12.18-2"></script>
-<script defer src="nav.js?v=2026.12.18-2"></script>
+<script defer src="feed-areas.js?v=2026.12.18-3"></script>
+<script defer src="weather-zones.js?v=2026.12.18-3"></script>
+<script defer src="weather.js?v=2026.12.18-3"></script>
+<script defer src="google-driving.js?v=2026.12.18-3"></script>
+<script defer src="map.js?v=2026.12.18-3"></script>
+<script defer src="navcore.js?v=2026.12.18-3"></script>
+<script defer src="nav.js?v=2026.12.18-3"></script>
 </body>
 </html>
