@@ -270,6 +270,7 @@
   function icon(name){var img=document.createElement('img');img.src='lib/weather-icons/'+name+'.svg';img.alt='';return img;}
   function closeDetails(){if(popup){popup.remove();popup=null;}}
   function showZoneDetails(point){
+    if(!$('weatherZone'))return false;
     var warnings=root.SSWeather.zoneDetails(point),risks=api.drivingRisks(point,time);
     if(!warnings.length&&!risks.length)return false;
     closeDetails();
@@ -685,7 +686,7 @@
     }
   }
   api.mount=function(m){map=m;
-    $('weatherZone').onclick=function(e){if(e.target===this)this.close();};
+    $('weatherZone')?.addEventListener('click',function(e){if(e.target===this)this.close();});
     setInterval(syncRadar,5000);
     function syncBearing(){document.body.style.setProperty('--weather-bearing',map.getBearing()+'deg');}
     syncBearing();map.on('rotate',syncBearing);map.on('zoom',syncForecastZoom);
