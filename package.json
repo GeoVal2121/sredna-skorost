@@ -1,9 +1,17 @@
 {
   "dependencies": {
+    "@netlify/blobs": "8.2.0",
     "geotiff": "3.0.5",
+    "pngjs": "7.0.0",
     "proj4": "2.19.10"
   },
   "scripts": {
-    "check:limits": "python audit/check-section-limits.py && node --test tests/*.test.cjs"
+    "check:limits": "python audit/check-section-limits.py && node --test tests/*.test.cjs",
+    "check:mobile": "node audit/mobile-weather-layout.cjs",
+    "postcheck:limits": "npm run check:mobile",
+    "check:mobile:live": "node audit/mobile-weather-layout.cjs --live"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2"
   }
 }

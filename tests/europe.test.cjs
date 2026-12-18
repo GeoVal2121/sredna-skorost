@@ -20,9 +20,15 @@ test('European section geometry, gates, length and direction agree for every tra
 });
 
 test('national warning feeds change across borders',()=>{
-  const ctx={};for(const f of ['feed-areas.js','weather-zones.js','weather.js'])load(f,ctx);
+  const ctx={};for(const f of ['road-countries.js','roadlim.js','feed-areas.js','weather-zones.js','weather.js'])load(f,ctx);
   for(const [lon,lat,expected] of [[23.32,42.69,'bulgaria'],[26.10,44.43,'romania'],[-.12,51.5,'united-kingdom'],[13.4,52.51,'germany'],[2.35,48.86,'france'],[0,0,null]])
     assert.equal(ctx.SSWeather.countryAt(lon,lat),expected);
+  for(const [lon,lat,feed] of [[33.38,35.19,'cyprus'],[12.57,55.68,'denmark'],[-9.14,38.72,'portugal'],[20.46,44.82,'serbia'],[18.07,59.33,'sweden']])
+    assert.equal(ctx.SSWeather.warningFeed(ctx.SSWeather.countryAt(lon,lat)),feed);
+  for(const [lon,lat,country] of [[19.82,41.33,'albania'],[12.4534,41.9033,'vatican'],[7.42,43.74,'monaco']]){
+    assert.equal(ctx.SSWeather.countryAt(lon,lat),country);
+    assert.equal(ctx.SSWeather.warningFeed(country),null);
+  }
 });
 
 test('road tiles preserve mph and variable limits and reject off-grid requests',async()=>{

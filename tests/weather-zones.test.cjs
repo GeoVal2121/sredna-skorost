@@ -2,6 +2,69 @@ const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const {sample,windAt}=require('../weather-zones.js');
 const {areaPoint}=require('../weather.js');
+test('429 fallback covers the entire animation grid and respects snow codes without snow depth',async()=>{
+  const {animationGrid,coarseGrid,precipitationKind}=require('../weather-zones.js');
+  const handler=(await import('../netlify/functions/weather-zones.mjs?fallback-grid')).default;
+  const original=global.fetch, hour=Math.floor(Date.now()/3600000)*3600000;
+  let calls=0;
+  try{
+    global.fetch=async input=>{
+      const url=new URL(input);
+      if(url.hostname==='api.open-meteo.com')return new Response(null,{status:429,headers:{'retry-after':'90'}});
+      assert.equal(url.hostname,'api.met.no');calls++;
+      const coordinates=['lon','lat'].map(k=>Number(url.searchParams.get(k)));
+      const timeseries=['snow','rain'].map((symbol_code,i)=>({time:new Date(hour+i*3600000).toISOString(),
+        data:{instant:{details:{air_temperature:0,cloud_area_fraction:90,wind_speed:5,wind_from_direction:90}},
+          next_1_hours:{summary:{symbol_code},details:{precipitation_amount:.2}}}}));
+      return Response.json({geometry:{coordinates},properties:{timeseries}});
+    };
+    const key='1,15,3',grid=animationGrid(key);
+    const r=await handler(new Request('https://local/?view='+key));
+    assert.equal(r.status,200);
+    const d=await r.json();
+    assert.equal(calls,16);assert.equal(d.model,'met_no');assert.deepEqual(d.grid,coarseGrid(grid));
+    for(const elapsed of [0,1,2])assert(d.times.includes(hour/1000+(48+elapsed)*3600),'Keep +48h through cached hour changes');
+    d.cells[0][6][0]=null;d.cells[0][2][0]=0;
+    const px=grid.west+.4*d.grid.step,py=grid.south+.4*d.grid.stepY;
+    assert.equal(precipitationKind(d,0,px,py,sample(d,0,px,py)),'snow');
+    d.cells[0][6][0]=71;d.cells[0][2][0]=.2;
+    for(const x of [grid.west+.001,grid.west+18*grid.step-.001])
+      for(const y of [grid.south+.001,grid.south+14*grid.step-.001]){
+        assert(Math.abs(windAt(d,0,x,y).speed-18)<.01);
+        assert.equal(precipitationKind(d,0,x,y,sample(d,0,x,y)),'snow');
+        assert.equal(precipitationKind(d,1,x,y,sample(d,1,x,y)),'rain');
+        assert.equal(precipitationKind(d,0,x,y,[0,80,0,null]),null);
+      }
+  }finally{global.fetch=original;}
+});
+test('European animation covers visible bounds, shares a request and rejects unbounded grids',async()=>{
+  const {animationKey,animationGrid}=require('../weather-zones.js');
+  const handler=(await import('../netlify/functions/weather-zones.mjs?animation')).default;
+  const request=k=>new Request('https://local/?view='+k);
+  for(const key of ['6,0,0','1,-1,0','0,99,99','0,0,0&area=95,170'])
+    assert.equal((await handler(request(key))).status,400);
+  const original=global.fetch;
+  let calls=0;
+  try{
+    global.fetch=async url=>{
+      calls++;
+      const time=Array.from({length:63},(_,i)=>Math.floor(Date.now()/3600000)*3600+(i-3)*3600);
+      const hourly=Object.fromEntries(url.searchParams.get('hourly').split(',').map(f=>[f,time.map(()=>f==='wind_speed_10m'?20:0)]));
+      const size=url.searchParams.get('latitude').split(',').length;
+      assert(size<=285);
+      return Response.json(Array.from({length:size},()=>({hourly:{...hourly,time}})));
+    };
+    for(const [w,s,e,n] of [[-36,30,78,87],[-25,35,45,72],[19,37,29,47],[-6,46,7,54],[18,68,31,81]]){
+      const key=animationKey({getWest:()=>w,getSouth:()=>s,getEast:()=>e,getNorth:()=>n});
+      const before=calls;
+      const [a,b]=await Promise.all([handler(request(key)),handler(request(key))]);
+      assert.equal(a.status,200);assert.equal(b.status,200);assert(calls-before<=1);
+      const d=await a.json();assert.deepEqual(d.grid,animationGrid(key));
+      for(const x of [w,(w+e)/2,e])for(const y of [s,(s+n)/2,n])
+        assert(Math.abs(windAt(d,51,x,y).speed-20)<.001);
+    }
+  }finally{global.fetch=original;}
+});
 test('weather zones interpolate geographic fields and preserve unknown values',()=>{
   assert.deepEqual(areaPoint({type:'Polygon',coordinates:[[[0,0],[2,0],[2,2],[0,2],[0,0]]]}),[1,1]);
   const d={grid:{west:22,south:41,cols:2,rows:2,step:1},cells:[0,2,4,6].map(n=>[[n],[n*10],[n/10],[0]])};
@@ -163,4 +226,23 @@ test('cold European tiles recover on a shared retry and expire the fallback afte
       clock=start+7200000;assert.equal((await handler(req)).status,502);
     }
   }finally{global.fetch=originalFetch;Date.now=originalNow;}
+});
+
+test('Minsk regional response remains valid across the hour boundary',async()=>{
+  const handler=(await import('../netlify/functions/weather-zones.mjs?hour-change')).default;
+  const originalNow=Date.now,originalFetch=global.fetch;
+  const hour=Math.floor(Date.now()/3600000)*3600000;
+  let clock=hour-1500,calls=0;
+  try{
+    Date.now=()=>clock;
+    global.fetch=async url=>{
+      calls++;assert.equal(url.hostname,'api.open-meteo.com');
+      const time=Array.from({length:63},(_,i)=>hour/1000+(i-4)*3600);
+      const hourly=Object.fromEntries(url.searchParams.get('hourly').split(',').map(f=>[f,time.map(()=>0)]));
+      clock=hour+3500;
+      return Response.json(Array.from({length:299},()=>({hourly:{time,...hourly}})));
+    };
+    const r=await handler(new Request('https://local/?tile=24,51&area=110,215'));
+    assert.equal(r.status,200);assert.equal((await r.json()).model,'best_match');assert.equal(calls,1);
+  }finally{Date.now=originalNow;global.fetch=originalFetch;}
 });

@@ -22,6 +22,14 @@ for(const f of regions.features){const g=f.geometry,ps=g.type==='Polygon'?[g.coo
   assert.equal((await handler(new Request('http://local/?url=https://evil.example'))).status,400);
   assert.equal((await handler(new Request('http://local/',{method:'POST'}))).status,405);assert.equal(calls,0);
   const ok=await handler(new Request('http://local/'));assert.equal(ok.status,200);assert.equal(await ok.text(),'<feed/>');
+  calls=0;
+  global.fetch=async url=>{calls++;return new Response('<feed>'+url+'</feed>',{headers:{'content-type':'application/xml'}});};
+  const users=await Promise.all(Array.from({length:100},()=>handler(new Request('http://local/?country=bulgaria'))));
+  assert.equal(calls,1);
+  assert(users.every(r=>r.headers.get('Netlify-Vary')==='query=country|id'));
+  const bodies=await Promise.all(users.map(r=>r.text()));assert.equal(new Set(bodies).size,1);
+  const regions=await Promise.all(['greece','romania'].map(c=>handler(new Request('http://local/?country='+c)).then(r=>r.text())));
+  assert.equal(calls,3);assert.notEqual(regions[0],regions[1]);
   global.fetch=async()=>new Response('not xml',{headers:{'content-type':'text/html'}});
   assert.equal((await handler(new Request('http://local/'))).status,502);
   global.fetch=async()=>{throw Error('offline')};assert.equal((await handler(new Request('http://local/'))).status,502);

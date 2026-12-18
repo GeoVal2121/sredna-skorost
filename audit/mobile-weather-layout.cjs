@@ -1,0 +1,240 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const http = require('node:http');
+const { execFileSync } = require('node:child_process');
+const { setTimeout: delay } = require('node:timers/promises');
+const { chromium } = require('playwright-core');
+
+const root = path.resolve(__dirname, '..');
+const version = process.env.EXPECTED_RELEASE || require('../version.json').v;
+const live = process.argv.includes('--live');
+const stripStyles = process.argv.includes('--without-weather-styles');
+const site = 'https://sredna-skorost.netlify.app';
+const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+
+// Exercise the real reload logic with the shell and app.js of the preceding release.
+function previousRelease() {
+  for (const rev of git('log', process.env.RELEASE_REF || 'HEAD', '--format=%H', '--', 'version.json').trim().split(/\s+/)) {
+    if (JSON.parse(git('show', rev + ':version.json')).v !== version)
+      return { html: git('show', rev + ':index.html'), app: git('show', rev + ':app.js') };
+  }
+  throw Error('Previous version missing from Git history');
+}
+
+async function startServer() {
+  const types = { '.js':'text/javascript', '.css':'text/css', '.svg':'image/svg+xml', '.html':'text/html', '.json':'application/json' };
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://localhost');
+      const file = path.resolve(root, '.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
+      if (!file.startsWith(root + path.sep)) throw Error('Outside project');
+      const body = await fs.readFile(file);
+      res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' }).end(body);
+    } catch { res.writeHead(404).end(); }
+  });
+  await new Promise((resolve,reject) => server.once('error',reject).listen(0,'127.0.0.1',resolve));
+  return server;
+}
+
+function forecast() {
+  const hour = Math.floor(Date.now()/3600000)*3600;
+  const times = Array.from({length:50},(_,i)=>hour+(i-1)*3600);
+  return { model:'icon_eu', generated:Date.now(), times, windComponents:'towards-east-north-kmh',
+    grid:{west:22,south:41.1,step:0.3,cols:24,rows:12},
+    cells:Array(288).fill([-1,90,0,1,7,0,71,10000,70].map(n=>times.map(()=>n))) };
+}
+
+async function checkLayout(page,dark,wind) {
+  const box = selector => page.locator(selector).boundingBox();
+  if (!live) assert(await page.locator('#weatherMenu').isVisible(),'Layers stay open in both themes');
+  const panel = await box('#weatherPanel'), start = await box('#go');
+  assert(panel && start && panel.y > 422 && panel.y+panel.height <= start.y && start.y-panel.y-panel.height < 50,
+    'Weather panel must be immediately above Start');
+  for (const [selector,visible] of [['#weatherToggle svg',!dark],['#weatherToggle img',dark],['#themeToggle span',!dark],['#themeToggle img',dark]])
+    assert.equal(await page.locator(selector).isVisible(),visible,selector);
+  if (wind) {
+    const arrow = page.locator('#streetForecast small svg');
+    await arrow.waitFor({state:'visible',timeout:15000});
+    const {width,height} = await arrow.boundingBox();
+    assert(width>=14 && height>=14 && width<=30 && height<=30,'Wind arrow must remain compact');
+  }
+}
+
+async function scenario(browser,base,upgrade) {
+  const context = await browser.newContext({ viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:'light' });
+  try {
+    const page = await context.newPage();
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    // Start the light -> dark -> light checks consistently even after sunset.
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('ss_cfg')) localStorage.setItem('ss_cfg',JSON.stringify({theme:'light'}));
+    });
+    const network = await context.newCDPSession(page);
+    await network.send('Network.enable');
+    await network.send('Network.emulateNetworkConditions',{offline:false,latency:120,downloadThroughput:750000,uploadThroughput:250000});
+    await page.route('https://tiles.openfreemap.org/styles/**',r=>r.fulfill({json:{version:8,sources:{},layers:[{id:'background',type:'background'}]}}));
+    if(!live&&!upgrade)await page.route('**/map.js?*',async r=>{
+      const response=await r.fetch();
+      await r.fulfill({response,body:(await response.text()).replace('SSWeather.mount(map);','SSWeather.mount(window.testMap=map);')});
+    });
+    let releaseForecast;
+    const pending = new Promise(resolve=>{releaseForecast=resolve});
+    await page.route('**/.netlify/functions/**',async r=>{
+      if (new URL(r.request().url()).pathname.endsWith('/weather-zones')) {
+        await pending;
+        const url=new URL(r.request().url());
+        if(url.searchParams.has('tile')||url.searchParams.has('view'))return r.fulfill({json:require('./weather-zone-fixture.cjs')(url.search)});
+        return r.fulfill({json:forecast()});
+      }
+      return r.fulfill({status:503,body:'Fixture: service unavailable'});
+    });
+    try {
+      if (upgrade) {
+        const previous=previousRelease();
+        await page.route(base+'/',r=>r.fulfill({contentType:'text/html',body:previous.html}),{times:1});
+        await page.route('**/app.js?*',r=>r.fulfill({contentType:'text/javascript',body:previous.app}),{times:1});
+      }
+      if (stripStyles) await page.route('**/?*',async r=>{
+        const response=await r.fetch();
+        await r.fulfill({response,body:(await response.text()).replace(/<style id="weather-styles">[\s\S]*?<\/style>/,'')});
+      });
+      await page.goto(base+(upgrade?'/':'/?v='+version),{waitUntil:'domcontentloaded'});
+      if(upgrade) await page.waitForURL(url=>url.searchParams.get('v')===version);
+      await page.locator('#introOk').click();
+      await page.locator('#weatherToggle').click();
+      await checkLayout(page,false,false);
+      await page.locator('#themeToggle').click();
+      await checkLayout(page,true,false);
+      releaseForecast();
+      await checkLayout(page,true,true);
+      await page.locator('#themeToggle').click();
+      await checkLayout(page,false,true);
+      if (!live && !upgrade && process.argv.includes('--stations')) {
+        const [lat,lon]=await page.evaluate(()=>SSApp.mapCenter());
+        await page.route('**/.netlify/functions/weather-stations',r=>r.fulfill({json:[
+          {lat,lon,t:Date.now(),id:'TEST',temp:16,wind:{speed:12,towards:120},precip:'rain'}
+        ]}));
+        await page.evaluate(([lat,lon])=>{SSApp.weatherPosition=()=>[lon,lat];},[lat,lon]);
+        const dock=page.locator('#streetForecast');
+        await dock.getByRole('button',{name:/16°C/}).waitFor({timeout:15000});
+        assert.match(await dock.textContent(),/12 км\/ч/);
+        await page.locator('#weatherHour').press('ArrowRight');
+        await dock.getByRole('button',{name:/-1°C/}).waitFor({timeout:10000});
+        await page.locator('#weatherNow').click();
+        await dock.getByRole('button',{name:/16°C/}).waitFor({timeout:10000});
+        console.log('PASS current GPS station / forecast hour / now');
+      }
+      if (!live && !upgrade) {
+        await page.evaluate(()=>{
+          const entry=i=>'<entry><cap:geocode><valueName>EMMA_ID</valueName><value>PL1213</value></cap:geocode><link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-poland/00000000-0000-0000-0000-'+String(i).padStart(12,'0')+'"/></entry>';
+          const xml='<feed xmlns="http://www.w3.org/2005/Atom" xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2"><updated>'+new Date().toISOString()+'</updated>'+Array.from({length:200},(_,i)=>entry(i)).join('')+'</feed>';
+          const f=SSWeather.feed(xml,Date.now(),'poland');
+          if(f.ids.length!==200||!f.codes.get(f.ids[199]).has('PL1213'))throw Error('Large warning feed lost areas');
+        });
+        await page.setViewportSize({width:360,height:640});
+        await page.locator('#themeToggle').click();
+        const toggle=page.locator('#weatherToggle'), menu=page.locator('#weatherMenu');
+        for (const layer of ['temperature','precip','wind','cloud','risk','overview']) {
+          assert(await menu.isVisible());
+          const rect=await menu.boundingBox(), panel=await page.locator('#weatherPanel').boundingBox();
+          assert(rect && rect.y+rect.height<=panel.y && rect.width<=390);
+          assert(rect.height<=44 && rect.width<panel.width && panel.height<=72);
+          for(const icon of await menu.locator('svg').all()){
+            const r=await icon.boundingBox();
+            assert(r.height===15 && Math.abs(r.y+14.5-rect.y-rect.height/2)<1,'Centered icon and label');
+          }
+          for(const ctl of ['.side','.spdw']) {
+            const r=await page.locator(ctl).boundingBox();
+            assert(r.y+r.height<=rect.y,ctl+' overlaps weather menu');
+          }
+          assert.equal(await menu.locator('button').count(),6);
+          assert.equal(await menu.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+          await menu.locator('[data-layer="'+layer+'"]').click();
+          assert(await menu.isVisible());
+          assert.equal(await menu.locator('[aria-checked=true]').getAttribute('data-layer'),layer);
+          assert(await page.locator('#streetForecast button').isVisible(),layer+' local forecast');
+          for(const [selector,expected] of [['i',layer!=='precip'],['.snow',layer!=='wind']]){
+            const running=await page.locator('.weather-wind-arrow '+selector).evaluateAll(nodes=>nodes.some(n=>n.getAnimations().some(a=>a.playState==='running')));
+            assert.equal(running,expected,layer+' '+selector);
+          }
+        }
+        await toggle.click();assert(await menu.isHidden());
+        assert(await page.locator('#weatherPanel').isHidden());
+        assert(await page.locator('#streetWeather').isHidden());
+        assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+        assert.equal(await page.locator('.weather-wind-arrow').count(),0);
+        await toggle.click();assert(await menu.isVisible());
+        assert.equal(await menu.locator('[aria-checked=true]').getAttribute('data-layer'),'overview');
+        assert.equal(await page.locator('#weatherHour').inputValue(),'0');
+        await page.keyboard.press('Escape');
+        assert(await page.locator('#weatherPanel').isHidden());
+        await toggle.click();
+        await page.locator('.weather-wind-arrow .snow').first().waitFor({timeout:5000});
+        await page.mouse.click(130,330);
+        await page.getByText('Прогноза за точката',{exact:false}).waitFor({timeout:5000});
+        await page.locator('.weather-place-popup .maplibregl-popup-close-button').click();
+        const particles=await page.evaluateHandle(()=>Array.from(document.querySelectorAll('.weather-wind-arrow i,.weather-wind-arrow span'),e=>e.getAnimations()[0]));
+        await page.locator('#weatherPlay').click();
+        assert(await particles.evaluate(list=>list.length>0&&list.every(a=>a?.effect.target.isConnected&&a.playState==='running')),'Playback must preserve ongoing animations');
+        assert.equal(await page.locator('#weatherHour').inputValue(),'1');
+        assert(await menu.isVisible());
+        for(const layer of ['temperature','precip','wind','cloud','risk','overview']){
+          await menu.locator('[data-layer="'+layer+'"]').click();
+          const hour=await page.locator('#weatherHour').inputValue();
+          await page.waitForFunction(h=>document.querySelector('#weatherHour').value!==h,hour,{timeout:5000});
+          assert(await page.locator('#streetForecast button').isVisible(),layer+' playback');
+        }
+        await page.locator('#weatherPlay').click();
+        await page.locator('#weatherNow').click();
+        assert.equal(await page.locator('#weatherHour').inputValue(),'0');
+        for(const center of [[26.1,44.43],[22.94,40.64],[2.35,48.86],[18.07,59.33]]){
+          await page.evaluate(center=>window.testMap.jumpTo({center,zoom:6}),center);
+          await page.waitForFunction(()=>{
+            const m=window.testMap,s=m.getSource('weather-zones'),b=m.getBounds();
+            if(!s||s.getCanvas().width!==240)return false;
+            const [nw,ne,se]=s.coordinates;
+            return nw[0]<=b.getWest()&&ne[0]>=b.getEast()&&nw[1]>=b.getNorth()&&se[1]<=b.getSouth()
+              &&document.querySelectorAll('.weather-wind-arrow i').length>=4;
+          },null,{timeout:10000});
+          const frame=()=>page.evaluate(()=>window.testMap.getSource('weather-zones').getCanvas().toDataURL());
+          for(const layer of ['temperature','precip','wind','cloud','risk','overview']){
+            await menu.locator('[data-layer="'+layer+'"]').click();
+            const before=await frame();
+            await page.locator('#weatherHour').press('ArrowRight');
+            if(layer==='risk'){
+              assert(await page.evaluate(()=>window.testMap.getLayoutProperty('weather-zones','visibility')==='none'&&!!window.testMap.getLayer('weather-risk-fill')));
+            }else assert(before!==await frame(),'Forecast must change '+layer+' '+center);
+          }
+        }
+        console.log('PASS European animated weather fields');
+        await page.locator('#weatherClose').click();
+        assert(await page.locator('#weatherPanel').isHidden());
+        assert.equal(await page.locator('.weather-wind-arrow').count(),0);
+        console.log('PASS six weather layers, play, pause, now and close');
+      }
+      assert.deepEqual(errors,[]);
+      console.log('PASS mobile layout, delayed forecast, wind and both themes:',upgrade?'upgrade':'fresh load');
+    } finally {releaseForecast();}
+  } finally {await context.close();}
+}
+
+(async()=>{
+  let server,browser;
+  try {
+    if (!live) server=await startServer();
+    const base=live?site:'http://127.0.0.1:'+server.address().port;
+    if(live){
+      let ready=false;
+      for(let i=0;i<36;i++){
+        const response=await fetch(base+'/version.json?t='+Date.now(),{signal:AbortSignal.timeout(10000)});
+        if(response.ok && (await response.json()).v===version){ready=true;break;}
+        await delay(5000);
+      }
+      assert(ready,'Netlify has not served expected release '+version);
+    }
+    browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
+    await scenario(browser,base,false);
+    await scenario(browser,base,true);
+  } finally {if(browser)await browser.close();if(server)server.close();}
+})().catch(err=>{console.error(err);process.exitCode=1});

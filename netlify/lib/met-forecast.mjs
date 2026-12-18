@@ -16,7 +16,19 @@ async function point(lon,lat) {
   entry.pending=(async()=>{
     const headers={'User-Agent':agent};
     if(entry.modified)headers['If-Modified-Since']=entry.modified;
-    const r=await fetch('https://api.met.no/weatherapi/locationforecast/2.0/compact?lat='+lat+'&lon='+lon,{headers,signal:AbortSignal.timeout(6000)});
+    const url='https://api.met.no/weatherapi/locationforecast/2.0/compact?lat='+lat+'&lon='+lon;
+    const signal=AbortSignal.timeout(6000);
+    let r;
+    for(let attempt=0;;attempt++){
+      try{
+        r=await fetch(url,{headers,signal});
+        if(attempt || ![502,503,504].includes(r.status) || r.headers.has('retry-after'))break;
+        await r.body?.cancel();
+      }catch(error){
+        if(attempt || signal.aborted || !(error instanceof TypeError))throw error;
+      }
+      await new Promise(resolve=>setTimeout(resolve,200));
+    }
     if(r.status!==304){
       if(!r.ok)throw Error('MET Norway '+r.status);
       const d=await r.json();
@@ -43,10 +55,19 @@ function fields(data){
 }
 
 export async function localForecast(west,south){
-  const step=.25, grid={west,south,step,cols:2,rows:2};
-  const series=await Promise.all([[west,south],[west+step,south],[west,south+step],[west+step,south+step]].map(([x,y])=>point(x,y)));
+  return gridForecast({west,south,step:.25,cols:2,rows:2});
+}
+
+export async function gridForecast(grid){
+  const series=[];
+  for(let y=0;y<grid.rows;y++){
+    const lat=+(grid.south+y*(grid.stepY||grid.step)).toFixed(4);
+    const row=await Promise.all(Array.from({length:grid.cols},(_,x)=>point(+(grid.west+x*grid.step).toFixed(4),lat)));
+    series.push(...row);
+  }
   const now=Date.now(),start=Math.floor(now/3600000)*3600;
-  const times=Array.from({length:49},(_,i)=>start+i*3600);
+  // A grid may remain in the client for two hours across two UTC hour changes.
+  const times=Array.from({length:51},(_,i)=>start+i*3600);
   const cells=series.map(series=>{
     const hours=times.map(t=>fields(series.get(t)));
     if(hours[0].slice(0,3).some(v=>v===null))throw Error('No current local forecast');

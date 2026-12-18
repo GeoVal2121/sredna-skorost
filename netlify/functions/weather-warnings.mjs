@@ -1,3 +1,20 @@
+const pending = new Map();
+
+async function loadXml(upstream) {
+  const response = await fetch(upstream, { signal: AbortSignal.timeout(12000), redirect: 'error' });
+  if (!response.ok || !/xml/i.test(response.headers.get('content-type') || '')) throw new Error('Invalid upstream');
+  const reader = response.body.getReader(), chunks = [];
+  let length = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.length;
+    if (length > 5_000_000) { await reader.cancel(); throw new Error('Oversized upstream'); }
+    chunks.push(value);
+  }
+  return new Blob(chunks);
+}
+
 // Same-origin access to NIMH's Bulgarian MeteoAlarm feed. No user location is sent.
 export default async function handler(request) {
   const url = new URL(request.url), id = url.searchParams.get('id');
@@ -11,20 +28,16 @@ export default async function handler(request) {
   const upstream = id ? 'https://feeds.meteoalarm.org/api/v1/warnings/feeds-' + country + '/' + id
     : 'https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-' + country;
   try {
-    const response = await fetch(upstream, { signal: AbortSignal.timeout(12000), redirect: 'error' });
-    if (!response.ok || !/xml/i.test(response.headers.get('content-type') || '')) throw new Error('Invalid upstream');
-    const reader = response.body.getReader(), chunks = [];
-    let length = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      length += value.length;
-      if (length > 5_000_000) { await reader.cancel(); throw new Error('Oversized upstream'); }
-      chunks.push(value);
+    let task = pending.get(upstream);
+    if (!task) {
+      task = loadXml(upstream).finally(() => pending.delete(upstream));
+      pending.set(upstream, task);
     }
-    return new Response(new Blob(chunks), { headers: {
+    const body = await task;
+    return new Response(body, { headers: {
       'Content-Type': 'application/xml; charset=utf-8',
       'Cache-Control': 'public, max-age=60',
+      'Netlify-Vary': 'query=country|id',
       'Netlify-CDN-Cache-Control': 'public, durable, max-age=300',
       'X-Content-Type-Options': 'nosniff'
     } });

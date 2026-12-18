@@ -235,13 +235,14 @@
     map.removeLayer(original.id);
   }
 
-  function camIcon() { // тъмен квадрат с бяла камера, 2x
+  function camIcon() { // Сиво-син фон с бяла камера, 2x
     var cv = document.createElement("canvas"); cv.width = cv.height = 52; var g = cv.getContext("2d");
-    g.fillStyle = "#fff"; g.beginPath(); g.roundRect(2, 2, 48, 48, 12); g.fill();
-    g.fillStyle = "#3c4043"; g.beginPath(); g.roundRect(6, 6, 40, 40, 9); g.fill();
+    var slate = "#758597";
+    g.fillStyle = "rgba(255,255,255,.72)"; g.beginPath(); g.roundRect(2, 2, 48, 48, 12); g.fill();
+    g.fillStyle = slate; g.beginPath(); g.roundRect(6, 6, 40, 40, 9); g.fill();
     g.fillStyle = "#fff"; g.beginPath(); g.roundRect(12, 18, 22, 16, 3); g.fill();
     g.beginPath(); g.moveTo(34, 23); g.lineTo(42, 18); g.lineTo(42, 34); g.lineTo(34, 29); g.closePath(); g.fill();
-    g.fillStyle = "#3c4043"; g.beginPath(); g.arc(20, 26, 4, 0, 7); g.fill();
+    g.fillStyle = slate; g.beginPath(); g.arc(20, 26, 4, 0, 7); g.fill();
     var d = g.getImageData(0, 0, 52, 52); return { width: 52, height: 52, data: d.data };
   }
 
