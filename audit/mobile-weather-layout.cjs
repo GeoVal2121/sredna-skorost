@@ -42,7 +42,7 @@ function forecast() {
   const times = Array.from({length:50},(_,i)=>hour+(i-1)*3600);
   return { model:'icon_eu', generated:Date.now(), times, windComponents:'towards-east-north-kmh',
     grid:{west:22,south:41.1,step:0.3,cols:24,rows:12},
-    cells:Array(288).fill([-1,90,0,1,7,0,71,10000,70].map(n=>times.map(()=>n))) };
+    cells:Array(288).fill([-1,90,0,1,2,0,71,10000,70].map(n=>times.map(()=>n))) };
 }
 
 async function checkLayout(page,dark,wind) {
@@ -133,6 +133,11 @@ async function scenario(browser,base,upgrade) {
           if(f.ids.length!==200||!f.codes.get(f.ids[199]).has('PL1213'))throw Error('Large warning feed lost areas');
         });
         await page.setViewportSize({width:360,height:640});
+        await page.waitForFunction(()=>Array.from(document.querySelectorAll('.weather-wind-arrow i')).some(el=>{
+          const a=el.getAnimations()[0],box=el.getBoundingClientRect();
+          return a?.playState==='running' && a.currentTime>0 && el.style.animationDuration==='3.67s' &&
+            box.top>180 && box.bottom<innerHeight-160;
+        }),null,{timeout:5000});
         await page.locator('#themeToggle').click();
         const toggle=page.locator('#weatherToggle'), menu=page.locator('#weatherMenu');
         for (const layer of ['temperature','precip','wind','cloud','risk','overview']) {
@@ -197,7 +202,16 @@ async function scenario(browser,base,upgrade) {
             return nw[0]<=b.getWest()&&ne[0]>=b.getEast()&&nw[1]>=b.getNorth()&&se[1]<=b.getSouth()
               &&document.querySelectorAll('.weather-wind-arrow i').length>=4;
           },null,{timeout:10000});
-          const frame=()=>page.evaluate(()=>window.testMap.getSource('weather-zones').getCanvas().toDataURL());
+          // Read the rendered map, not the forecast texture waiting to be uploaded.
+          const frame=()=>page.evaluate(()=>new Promise(resolve=>{
+            const map=window.testMap,gl=map.getCanvas().getContext('webgl2');
+            map.once('render',()=>{
+              const pixels=new Uint8Array(gl.drawingBufferWidth*gl.drawingBufferHeight*4);
+              gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+              resolve(pixels.reduce((hash,v)=>Math.imul(hash^v,16777619),2166136261));
+            });
+            map.triggerRepaint();
+          }));
           for(const layer of ['temperature','precip','wind','cloud','risk','overview']){
             await menu.locator('[data-layer="'+layer+'"]').click();
             const before=await frame();

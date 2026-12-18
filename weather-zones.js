@@ -346,17 +346,19 @@
         var i=4*(y*width+x),rain=v[2],snow=v[3],cloud=v[1];
         if(mode==='wind'){
           if(v[0]===null||v[1]===null)continue;
-          var strength=Math.min(1,Math.hypot(v[0],v[1])/60);
-          pixels.set([40,192-80*strength,215,100*strength],i);
+          var strength=Math.sqrt(Math.min(1,Math.hypot(v[0],v[1])/60));
+          pixels.set([28,202-115*strength,215,165*strength],i);
         }else if(mode==='temperature'){
           if(v[0]===null)continue;
           var t=Math.max(-1,Math.min(1,(v[0]-10)/20));
-          pixels.set([t>0?255:50,210-110*Math.abs(t),t>0?55:255,30+60*Math.abs(t)],i);
+          // Keep neighbouring temperatures continuous through the 10°C midpoint.
+          var warm=Math.max(0,Math.min(1,2*t));
+          pixels.set([30+225*warm,211+132*Math.min(t,0)-260*Math.max(0,t-.5),255-220*warm,67+58*Math.abs(t)],i);
         }else if(mode!=='cloud'&&(rain>=.1||snow>=.1)){
           var f=Math.min(1,Math.sqrt(Math.max(rain||0,snow||0)/5));
-          pixels.set(precipitationKind(local?data:gridData,local?localHour:h,lon,lat,v)==='snow'?[151,194,255,65+75*f]:[18,224-145*f,180+72*f,53+105*f],i);
+          pixels.set(precipitationKind(local?data:gridData,local?localHour:h,lon,lat,v)==='snow'?[131,178,255,95+68*f]:[12,216-155*f,180+72*f,82+100*f],i);
         }else if(mode!=='precip'&&cloud>0){
-          pixels.set([165,181,198,cloud*(mode==='cloud'?1.1:.38)],i);
+          pixels.set([132,155,190,cloud*(mode==='cloud'?1.35:.82)],i);
         }
       }
     }
@@ -412,7 +414,7 @@
       if(!v)continue;
       var w=windAt(d,index,lon,lat);
       var kind=mode!=='wind'&&precipitationKind(d,index,lon,lat,v);
-      var flow=mode!=='precip'&&w&&w.speed>=(mode==='wind'?.5:4);
+      var flow=mode!=='precip'&&w&&w.speed>=.5;
       if(!kind&&!flow)continue;
       // Preserve the animation phase for each screen cell across forecast updates.
       var key=col+':'+row,marker=windMarkers.get(key),el;
