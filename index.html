@@ -24,8 +24,8 @@
 #weatherHour{display:block;width:100%;height:20px;accent-color:#1a73e8}
 .weather-credit{font-size:10px;color:var(--mut);text-align:center;line-height:14px}
 .weather-credit a{color:inherit;text-decoration:none}
-#weatherInfo{margin:auto;width:min(360px,calc(100% - 32px));max-height:80dvh;overflow:auto;background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 8px 32px #0003}
-#weatherInfo::backdrop{background:#14223855}
+#weatherInfo,#weatherZone{margin:auto;width:min(360px,calc(100% - 32px));max-height:80dvh;overflow:auto;background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 8px 32px #0003}
+#weatherInfo::backdrop,#weatherZone::backdrop{background:#14223855}
 #weatherInfo h3{font-size:17px;margin-bottom:12px}
 #weatherInfo form{text-align:right;margin-top:12px}
 .weather-legend{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mut)}
@@ -66,11 +66,11 @@ html .weather-place-popup .maplibregl-popup-close-button,html.dark .weather-plac
 
 .weather-place-label{z-index:2}.weather-place-popup{z-index:3}
 
-html .weather-place-popup:not(.weather-risk-popup) .maplibregl-popup-content{background:var(--panel);color:var(--tx)}
-html.dark .weather-place-popup:not(.weather-risk-popup) .maplibregl-popup-close-button{color:white}
-html.dark .weather-place-popup:not(.weather-risk-popup) img{filter:invert(1)}
+html .weather-place-popup .maplibregl-popup-content{background:var(--panel);color:var(--tx)}
+html.dark .weather-place-popup .maplibregl-popup-close-button{color:white}
+html.dark .weather-place-popup img{filter:invert(1)}
 html .weather-place-popup .maplibregl-popup-content{backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
-#weatherMenu{position:absolute;bottom:calc(100% + 8px);left:2.5%;right:2.5%;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding:2px 4px;border:1px solid #ffffff47;border-radius:13px;background:var(--wx-glass);box-shadow:0 2px 8px #10244018;backdrop-filter:blur(3px)}
+#weatherMenu{position:absolute;bottom:calc(100% + 8px);left:2.5%;right:2.5%;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding:2px 4px;border:1px solid;border-radius:13px}
 #weatherMenu[hidden]{display:none}
 #weatherMenu button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;min-width:0;height:36px;padding:0;border:0;border-radius:11px;background:transparent;color:var(--tx);font:500 clamp(9px,2.7vw,11px)/12px system-ui}
 #weatherMenu svg{flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
@@ -79,8 +79,11 @@ html .weather-place-popup .maplibregl-popup-content{backdrop-filter:blur(3px);-w
 #weatherMenu [data-layer=risk] svg{color:#ffa100}
 #weatherMenu button[aria-checked=true]{background:#126df0;color:white}
 #weatherMenu button[aria-checked=true] svg{color:white}
-#weatherPanel{z-index:9;--wx-glass:rgba(255,255,255,.74);background:rgba(255,255,255,.78);backdrop-filter:blur(3px);text-shadow:0 0 3px white;border-color:#ffffff52;box-shadow:0 2px 8px #1024401a}
-html.dark #weatherPanel{--wx-glass:rgba(18,34,54,.74);background:rgba(15,29,48,.78);text-shadow:0 1px 3px #031024;border-color:#ffffff30}
+#weatherPanel{z-index:9;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;text-shadow:0 0 3px white;border-color:transparent;box-shadow:none}
+html.dark #weatherPanel{text-shadow:0 1px 3px #031024}
+#weatherPanel::before{content:"";position:absolute;inset:-1px;z-index:-1;pointer-events:none;border-radius:inherit;border:1px solid}
+#weatherPanel::before,#weatherPanel #weatherMenu{background:linear-gradient(155deg,#ffffff73,#ffffff36 48%,#e0eeff50 95%);border-color:#ffffff80;-webkit-backdrop-filter:blur(2.5px) saturate(115%);backdrop-filter:blur(2.5px) saturate(115%);box-shadow:inset 0 1px 1px #ffffff90,inset 0 -1px 1px #ffffff90,0 3px 11px #17396030}
+html.dark #weatherPanel::before,html.dark #weatherPanel #weatherMenu{background:linear-gradient(155deg,#899fb935,#12243a49 52%,#263d5a50);border-color:#daeaff60;box-shadow:inset 0 1px 1px #ffffff5c,inset 0 -1px 1px #ffffff26,0 3px 11px #020c2040}
 #weatherPanel .weather-time{height:24px}
 #weatherPanel .weather-time button{min-height:24px;padding:0 5px}
 #weatherPanel .weather-ticks{color:var(--tx);font-size:9px;line-height:10px}
@@ -96,17 +99,17 @@ body.weather-open:has(#weatherMenu:not([hidden])){--wx-extra:52px}
 #weatherPanel{padding-top:3px;padding-bottom:3px}.weather-time{height:26px}.weather-credit{font-size:9px;line-height:10px}#weatherHour{height:18px}
 .weather-risk-label{display:flex;align-items:center;gap:4px;max-width:145px;color:#806000;font:700 12px/1.25 system-ui;text-shadow:0 0 3px #fff,0 0 3px #fff,0 1px 2px #fff;pointer-events:none;background:none;border:0;box-shadow:none}
 .weather-risk-label[role=button]{pointer-events:auto;cursor:pointer}.weather-risk-label:focus-visible{outline:2px solid currentColor;outline-offset:4px}
-html .weather-risk-popup .maplibregl-popup-content{background:rgba(255,250,225,.9);color:#443b1d;border-color:#c6aa62;max-height:270px;overflow:auto}
-html .weather-risk-popup.ice .maplibregl-popup-content{background:rgba(229,245,255,.9);color:#17364a;border-color:#82b9d5}
-html.dark .weather-risk-popup .maplibregl-popup-content{background:rgba(29,41,51,.92);color:#f3eddb;border-color:#99874e}
-html.dark .weather-risk-popup.ice .maplibregl-popup-content{color:#deeffa;border-color:#6d9eb8}
-html.dark .weather-risk-popup .maplibregl-popup-close-button{color:#fff}
-.weather-risk-popup .weather-place-details{font:12px/1.35 system-ui}.weather-risk-popup .weather-place-details strong{margin-bottom:5px}.weather-risk-popup .weather-place-details p{margin:4px 0}.weather-risk-popup summary{cursor:pointer;margin-top:5px}
+#weatherZone{width:fit-content;max-width:min(280px,calc(100% - 24px));padding:0;border-radius:11px}
+#weatherZoneContent{padding:8px 34px 8px 10px;font:11px/1.3 system-ui;overflow-wrap:anywhere}
+#weatherZoneContent strong{display:flex;align-items:center;gap:5px;font-size:12px}
+#weatherZoneContent .weather-warning-icon{width:15px;height:15px;font-size:10px;padding-top:3px}
+#weatherZoneContent p{margin:2px 0 0 20px}
+#weatherZoneContent div+div{margin-top:9px;padding-top:9px;border-top:1px solid var(--line)}
+#weatherZone button{position:absolute;top:0;right:0;width:34px;height:34px;padding:0;border:0;background:transparent;color:inherit;font:18px/1 system-ui;cursor:pointer}
 .weather-risk-label img{width:18px;height:18px;flex:none;filter:invert(38%) sepia(90%) saturate(700%) hue-rotate(16deg) drop-shadow(0 0 2px #fff)}.weather-risk-label small{display:block;font-size:10px;font-weight:400;margin-top:2px}.weather-risk-label.ice{color:#205781}.weather-risk-label.ice img{filter:invert(25%) sepia(40%) saturate(1100%) hue-rotate(165deg) drop-shadow(0 0 2px #fff)}
 html.dark .weather-risk-label{color:#f3d16b;text-shadow:0 0 3px #172638,0 0 3px #172638,0 1px 2px #172638}html.dark .weather-risk-label.ice{color:#9fd6fa}html.dark .weather-risk-label img{filter:invert(85%) sepia(65%) saturate(500%) hue-rotate(350deg) drop-shadow(0 0 2px #172638)}html.dark .weather-risk-label.ice img{filter:invert(85%) sepia(20%) saturate(650%) hue-rotate(165deg) drop-shadow(0 0 2px #172638)}
 .weather-warning-label,.street-warning{display:flex;align-items:center;gap:5px;width:max-content;max-width:210px;color:var(--warning-color);font:700 13px/1.25 system-ui;text-shadow:none}
 :is(.weather-warning-label,.street-warning) strong{-webkit-text-stroke:.6px #18202b;paint-order:stroke fill}
-.weather-warning-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:3px;pointer-events:none}
 .weather-warning-label{pointer-events:none;transition:opacity 180ms ease-out}
 .weather-warning-label[aria-hidden="true"]{opacity:0}
 @media(prefers-reduced-motion:reduce){.weather-warning-label{transition:none}}
@@ -126,6 +129,16 @@ html.dark .weather-wind-arrow{color:#dafaff;filter:drop-shadow(0 0 1px #10304c)}
 .weather-wind-arrow i:before{content:"";position:absolute;left:-2.2px;top:0;width:6px;height:6px;border:solid currentColor;border-width:1.6px 1.6px 0 0;transform:rotate(-45deg)}
 .weather-wind-arrow span{position:absolute;white-space:pre;left:6px;font-size:11px;animation:wx-fall 1.3s linear infinite}
 .weather-wind-arrow .snow{animation-duration:3s}
+@media(max-width:600px){
+  .weather-wind-arrow span{font-size:13px;font-weight:600}
+  .weather-wind-arrow i{width:2px}
+  @media(prefers-reduced-motion:no-preference){
+    .weather-wind-arrow i{animation-name:mobile-wind-flow}
+    .weather-wind-arrow span{animation-name:mobile-fall}
+  }
+}
+@keyframes mobile-wind-flow{0%{transform:translateY(25px);opacity:0}15%,85%{opacity:.94}100%{transform:translateY(-25px);opacity:0}}
+@keyframes mobile-fall{0%{transform:translateY(-16px);opacity:0}20%,75%{opacity:.9}100%{transform:translate(-8px,18px);opacity:0}}
 @keyframes weather-wind-flow{0%{transform:translateY(25px);opacity:0}25%,75%{opacity:.8}100%{transform:translateY(-25px);opacity:0}}
 @keyframes wx-fall{0%{translate:0 -16px;opacity:0}45%{opacity:.8}100%{translate:-8px 18px;opacity:0}}
 @media(prefers-reduced-motion:reduce){.weather-wind-arrow i,.weather-wind-arrow span{animation:none}}
@@ -150,7 +163,6 @@ html.dark .night-weather{display:block}
 
 .street-warning{margin-top:3px}
 
-#streetRisks button{pointer-events:auto;padding:2px;max-width:none}
 
 .weather-place-label.maplibregl-marker>*{opacity:var(--place-opacity,1)}
 #streetForecast button img,#streetForecast .radar-observation{width:42px;height:42px}
@@ -442,7 +454,7 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
       <div class="cell"><span>Остават</span><b id="aRem">–</b><small>км</small></div>
     </div>
   </div>
-  <div id="streetWeather"><div id="streetForecast"></div><div id="streetWarnings"></div><div id="streetRisks"></div></div>
+  <div id="streetWeather"><div id="streetForecast"></div><div id="streetWarnings" role="status" aria-live="polite"></div></div>
 </div>
 
 <div class="chips"><span class="chip" id="gps">GPS: изкл.</span><span class="chip" id="osm">…</span></div>
@@ -479,13 +491,17 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
   </div>
   <div id="weatherScale" aria-label="Легенда на избрания слой"></div>
 </section>
+<dialog id="weatherZone" aria-label="Подробности за зоната">
+  <div id="weatherZoneContent"></div>
+  <form method="dialog"><button autofocus aria-label="Затвори">×</button></form>
+</dialog>
 <dialog id="weatherInfo" aria-labelledby="weatherInfoTitle">
   <h3 id="weatherInfoTitle">Време и предупреждения</h3>
   <p class="mut">При навигация „Възможен пожар“ показва сателитно засичане на топлина до 1 км от пътя през следващите 10 км. Часът е на наблюдението по часовника на телефона. Данните от <a href="https://firms.modaps.eosdis.nasa.gov/" target="_blank" rel="noopener noreferrer">NASA FIRMS</a> може да закъснеят или да пропуснат пожар. Сигналът не потвърждава пожар или затворен път.</p>
   <div class="weather-legend"><span id="weatherUnits">Валежи (мм/ч)</span><span>· Българско време</span></div>
   <div id="weatherLegend" hidden>Дъжд от тюркоазено до синьо · 0,1 до 5+ мм/ч. Светлосиньо със снежинки за сняг.</div>
   <p class="weather-reading-help">За текущия час на вашето място прогнозата се допълва с радар OPERA и близки метеостанции (<a href="https://aviationweather.gov/data/api/" target="_blank" rel="noopener noreferrer">NOAA METAR</a>). Условията на пътя може да се различават. Натиснете за подробности. Стрелката сочи накъде духа вятърът спрямо картата. Моделът е с приблизителна резолюция 25 км.</p>
-  <p class="weather-reading-help">Цветът на надписа показва степента на официалното предупреждение. Вижте засегнатите области в „Предупреждения по райони“. „Възможна мъгла“ (леко жълто оцветяване) и „Риск от заледяване“ (леко синьо оцветяване) са отделни прогнозни рискове с иконка. Цветът сам по себе си не определя опасността. Натиснете зоната за часа, основанието и източника. Зона се показва при сигнал в поне 2 от 3 проверени точки в общината от един модел; това е обобщена оценка, а не точна площ на явлението. Липсата на зона не изключва локална мъгла или поледица. Няма измерване на пътната настилка. Официалните предупреждения идват от националната служба. Общински граници: <a href="https://www.geoboundaries.org/" target="_blank" rel="noopener">geoBoundaries / Wikimedia, 2019</a> · <a href="risk-areas/sources.json">източници по държави</a>.</p>
+  <p class="weather-reading-help">Докоснете оцветена зона за подробности. При проследяване в режим „Сега“ предупреждението се показва горе вляво, докато сте в зоната. Вижте засегнатите области в „Предупреждения по райони“. „Възможна мъгла“ (леко жълто оцветяване) и „Риск от заледяване“ (леко синьо оцветяване) са отделни прогнозни рискове. Цветът сам по себе си не определя опасността. Натиснете зоната за часа, основанието и източника. Зона се показва при сигнал в поне 2 от 3 проверени точки в общината от един модел; това е обобщена оценка, а не точна площ на явлението. Липсата на зона не изключва локална мъгла или поледица. Няма измерване на пътната настилка. Официалните предупреждения идват от националната служба. Общински граници: <a href="https://www.geoboundaries.org/" target="_blank" rel="noopener">geoBoundaries / Wikimedia, 2019</a> · <a href="risk-areas/sources.json">източници по държави</a>.</p>
   <p id="weatherZoneStatus" role="status"></p><p id="weatherStatus" role="status"></p><p id="warningStatus" role="status"></p>
   <details id="weatherDetails" hidden><summary>Предупреждения по райони</summary><ul id="weatherList"></ul></details>
   <div class="weather-credit"><a href="https://www.weatherapi.com/" target="_blank" rel="noopener">WeatherAPI</a> · <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · <a href="https://weather.bg/obshtini/" target="_blank" rel="noopener">НИМХ</a> / <a href="https://meteoalarm.org/" target="_blank" rel="noopener">MeteoAlarm</a></div>
@@ -580,27 +596,27 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
 <div class="toast" id="toast"></div>
 
 </div>
-<script defer src="install.js?v=2026.12.18-4"></script>
-<script defer src="viewport.js?v=2026.12.18-4"></script>
-<script defer src="towns.js?v=2026.12.18-4"></script>
-<script defer src="data.js?v=2026.12.18-4"></script>
-<script defer src="road-countries.js?v=2026.12.18-4"></script>
-<script defer src="roadlim.js?v=2026.12.18-4"></script>
+<script defer src="install.js?v=2026.12.18-5"></script>
+<script defer src="viewport.js?v=2026.12.18-5"></script>
+<script defer src="towns.js?v=2026.12.18-5"></script>
+<script defer src="data.js?v=2026.12.18-5"></script>
+<script defer src="road-countries.js?v=2026.12.18-5"></script>
+<script defer src="roadlim.js?v=2026.12.18-5"></script>
 <script defer src="eu-cameras.js"></script>
-<script defer src="cameras.js?v=2026.12.18-4"></script>
-<script defer src="geometry.js?v=2026.12.18-4"></script>
-<script defer src="direction-geometry.js?v=2026.12.18-4"></script>
+<script defer src="cameras.js?v=2026.12.18-5"></script>
+<script defer src="geometry.js?v=2026.12.18-5"></script>
+<script defer src="direction-geometry.js?v=2026.12.18-5"></script>
 <script defer src="eu-tracks.js"></script>
-<script defer src="core.js?v=2026.12.18-4"></script>
-<script defer src="app.js?v=2026.12.18-4"></script>
-<script defer src="reports.js?v=2026.12.18-4"></script>
+<script defer src="core.js?v=2026.12.18-5"></script>
+<script defer src="app.js?v=2026.12.18-5"></script>
+<script defer src="reports.js?v=2026.12.18-5"></script>
 <script defer src="lib/maplibre-gl.js?v=45a9b07a9189"></script>
-<script defer src="feed-areas.js?v=2026.12.18-4"></script>
-<script defer src="weather-zones.js?v=2026.12.18-4"></script>
-<script defer src="weather.js?v=2026.12.18-4"></script>
-<script defer src="google-driving.js?v=2026.12.18-4"></script>
-<script defer src="map.js?v=2026.12.18-4"></script>
-<script defer src="navcore.js?v=2026.12.18-4"></script>
-<script defer src="nav.js?v=2026.12.18-4"></script>
+<script defer src="feed-areas.js?v=2026.12.18-5"></script>
+<script defer src="weather-zones.js?v=2026.12.18-5"></script>
+<script defer src="weather.js?v=2026.12.18-5"></script>
+<script defer src="google-driving.js?v=2026.12.18-5"></script>
+<script defer src="map.js?v=2026.12.18-5"></script>
+<script defer src="navcore.js?v=2026.12.18-5"></script>
+<script defer src="nav.js?v=2026.12.18-5"></script>
 </body>
 </html>

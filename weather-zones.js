@@ -269,23 +269,36 @@
   }
   function icon(name){var img=document.createElement('img');img.src='lib/weather-icons/'+name+'.svg';img.alt='';return img;}
   function closeDetails(){if(popup){popup.remove();popup=null;}}
-  function riskDetails(f,at){
-    closeDetails();var p=f.properties,box=document.createElement('div');box.className='weather-place-details';
-    var title=document.createElement('strong');title.textContent=p.kind==='fog'?'Възможна мъгла':'Риск от заледяване';box.append(title);
-    function row(text){var el=document.createElement('p');el.textContent=text;box.append(el);}
-    row('Община '+p.municipality+' · '+new Date(time).toLocaleString('bg-BG',{timeZone:'Europe/Sofia',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}));
-    row('Видимост: '+(Number.isFinite(p.visibility)?Math.round(p.visibility)+' м':'няма данни')+' · '+(Number.isFinite(p.temperature)?p.temperature.toFixed(1)+'°C':'няма температура'));
-    row('Основание: '+({fog:'ниска видимост и прогноза за мъгла','freezing-rain':'замръзващ дъжд / ръмеж','freezing-fog':'преохладена мъгла','refreezing':'студ след скорошен валеж'}[p.reason]));
-    row(p.disagreement?'Несигурност: моделите се разминават.':p.incomplete?'Част от данните липсват.':'Сходен сигнал от двата модела.');
-    row('Обновено: '+new Date(p.generated).toLocaleTimeString('bg-BG',{timeZone:'Europe/Sofia',hour:'2-digit',minute:'2-digit'})+' · Open-Meteo');
-    var more=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Как е оценено';more.append(summary);
-    var explanation=document.createElement('p');explanation.textContent=p.supported+'/3 вътрешни точки · '+p.model.toUpperCase().replace('_','-')+'. Показаните стойности са за една точка, температурата е на въздуха. Зоната не означава риск навсякъде в общината. Моделна прогноза, не предупреждение на НИМХ.'+(p.kind==='ice'?' Няма измерване на температурата и мокротата на пътя.':'');more.append(explanation);box.append(more);
-    var rect=map.getContainer().getBoundingClientRect(),position=map.project(at),width=rect.width;
-    var top=document.querySelector('.top').getBoundingClientRect().bottom-rect.top,bottom=$('weatherPanel').getBoundingClientRect().top-rect.top,below=position.y<(top+bottom)/2,anchor=below?'top':'bottom';
-    if(position.x<125)anchor+='-left';else if(position.x>width-125)anchor+='-right';
-    popup=new maplibregl.Popup({className:'weather-place-popup weather-risk-popup '+p.kind,maxWidth:'240px',anchor:anchor,offset:12,closeOnMove:true,focusAfterOpen:true}).setLngLat(at).setDOMContent(box).addTo(map);
-    popup.getElement().querySelector('.maplibregl-popup-content').style.maxHeight=Math.max(90,Math.min(270,below?bottom-position.y-24:position.y-top-24))+'px';
-    var opened=popup;popup.on('close',function(){if(popup===opened)popup=null;});var close=popup.getElement().querySelector('button');if(close)close.setAttribute('aria-label','Затвори прогнозата');
+  function showZoneDetails(point){
+    var warnings=root.SSWeather.zoneDetails(point),risks=api.drivingRisks(point,time);
+    if(!warnings.length&&!risks.length)return false;
+    closeDetails();
+    var content=$('weatherZoneContent');
+    content.replaceChildren();
+    function add(title,area,info,color,level){
+      var box=document.createElement('div'),heading=document.createElement('strong');
+      var icon=document.createElement('span');icon.className='weather-warning-icon';icon.textContent='!';
+      icon.style.setProperty('--warning-color',color);
+      if(level){icon.setAttribute('role','img');icon.setAttribute('aria-label',level+' код');}
+      else icon.setAttribute('aria-hidden','true');
+      heading.append(icon,[title,area].filter(Boolean).join(' - '));
+      var line=document.createElement('p');line.textContent=info;box.append(heading,line);
+      content.append(box);
+    }
+    function stamp(t){return new Date(t).toLocaleString('bg-BG',{timeZone:'Europe/Sofia',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});}
+    warnings.forEach(function(p){
+      var level={2:'жълт',3:'оранжев',4:'червен'}[p.level];
+      add(p.title,p.area,'До '+stamp(p.end),p.level===2?'#ffca08':p.color,level);
+    });
+    risks.forEach(function(f){
+      var p=f.properties,fog=p.kind==='fog';
+      if(fog&&warnings.some(function(w){return w.title==='Мъгла';}))return;
+      var value=fog?p.visibility:p.temperature;
+      add(fog?'Възможна мъгла':'Риск от заледяване',p.municipality,stamp(time)+
+        (Number.isFinite(value)?(fog?' · '+Math.round(value)+' м видимост':' · '+value.toFixed(1)+'°C'):''),fog?'#ffca08':'#62c6ff');
+    });
+    $('weatherZone').showModal();
+    return true;
   }
   function details(place,h,button){
     closeDetails();var {v,w,wet,c,local}=place.reading;
@@ -311,10 +324,14 @@
   }
   // One fixed geographic texture per forecast frame. MapLibre handles zoom, rotation and pitch.
   var fieldData,fieldFrame,fieldSource,fieldLocal;
+  function compactMap(){
+    var canvas=map.getCanvas();
+    return Math.min(canvas.clientWidth,canvas.clientHeight)<=600;
+  }
   function drawField(localHour,wideHour){
     var wide=wideHour>=0&&wideKey===requestedView;
     var gridData=wide?wideData:data,h=wide?wideHour:localHour;
-    var id='weather-zones',source=map.getSource(id),frame=mode+':'+h+':'+localHour;
+    var compact=compactMap(),id='weather-zones',source=map.getSource(id),frame=mode+':'+h+':'+localHour+':'+compact;
     if(!active||h<0||mode==='risk'){
       if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none');
       fieldFrame=null;return;
@@ -360,6 +377,8 @@
         }else if(mode!=='precip'&&cloud>0){
           pixels.set([132,155,190,cloud*(mode==='cloud'?1.35:.82)],i);
         }
+        // Lift faint mobile colours while preserving clear cells and strong precipitation.
+        if(compact && pixels[i+3])pixels[i+3]+=Math.round(.32*pixels[i+3]*(1-pixels[i+3]/182));
       }
     }
     ctx.putImageData(image,0,0);
@@ -400,13 +419,29 @@
       }).catch(function(){if(wideTask===task)wideRetry.set(key,Date.now()+60000);})
       .finally(function(){clearTimeout(timeout);if(wideTask===task)wideTask=null;});
   }
+  function syncFieldContrast(){
+    var compact=compactMap();
+    function opacity(id,property,value){
+      if(map.getLayer(id)&&map.getPaintProperty(id,property)!==value)map.setPaintProperty(id,property,value);
+    }
+    // The texture already carries per-pixel transparency. Keep roads and buildings above it.
+    opacity('weather-zones','raster-opacity',compact?1:.72);
+    opacity('weather-risk-fill','fill-opacity',compact?.36:.16);
+    opacity('weather-warning-fill','fill-opacity',(mode==='overview'||mode==='risk')?(compact?.23:.11):0);
+  }
   function drawWind(h){
     var next=new Map();
     var wideHour=wideData&&Date.now()-wideData.generated<7200000?wideData.times.indexOf(markerTime/1000):-1;
-    if(map.getStyle())drawField(h,wideHour);
+    if(map.getStyle()){
+      drawField(h,wideHour);
+      if(active)syncFieldContrast();
+    }
     var visible=active&&(h>=0||wideHour>=0);
     var box=map.getContainer().getBoundingClientRect(),gap=Math.max(mode==='wind'?105:144,Math.sqrt(box.width*box.height/36));
-    for(var row=0,y=150;visible&&y<box.height-160;row++,y+=gap)for(var col=0,x=55;x<box.width-40;col++,x+=gap){
+    var mobile=box.width<=600;
+    if(mobile)gap=Math.min(gap,Math.max(92,box.width/3));
+    var startX=mobile?(box.width-Math.floor((box.width-90)/gap)*gap)/2:55;
+    for(var row=0,y=150;visible&&y<box.height-160;row++,y+=gap)for(var col=0,x=startX;x<box.width-40;col++,x+=gap){
       var point=map.unproject([x,y]),lon=point.lng,lat=point.lat;
       if(lon< -36||lon>=78||lat<30||lat>=87)continue;
       var d=data,index=h,v=h>=0?sample(data,h,lon,lat):null;
@@ -603,7 +638,7 @@
     if(!showRegional)dock.replaceChildren();
 
   }
-  var riskMarkers=[],riskData,riskTime,riskFeatures,riskRenderedSource,riskRenderedFeatures,riskRenderedView;
+  var riskData,riskTime,riskFeatures,riskRenderedSource,riskRenderedFeatures;
   api.drivingRisks = function(point, selectedHour) {
     if (!active || riskTime !== selectedHour || riskData !== data || !riskRenderedFeatures) return [];
     return riskRenderedFeatures.features.filter(function(f){
@@ -615,50 +650,14 @@
     if(!map.getStyle())return;
     if(active&&h>=0&&(riskData!==data||riskTime!==time)){riskFeatures=riskZones(data,h,localAreas(),evidence);riskData=data;riskTime=time;}
     var fc=active&&h>=0?riskFeatures:{type:'FeatureCollection',features:[]};
-    var center=map.getCenter(),box=map.getContainer().getBoundingClientRect(),view=[center.lng,center.lat,map.getZoom(),map.getPitch(),map.getBearing(),box.width,box.height].join(',');
-    if(active&&h>=0&&riskRenderedFeatures===fc&&riskRenderedView===view&&riskRenderedSource===map.getSource('weather-risks'))return;
-    riskMarkers.forEach(function(m){m.remove();});riskMarkers=[];
+    if(riskRenderedFeatures===fc&&riskRenderedSource===map.getSource('weather-risks'))return;
     var before=map.getStyle().layers.find(function(l){return l['source-layer']==='building'||l.type==='fill-extrusion'||(l.type==='line'&&l['source-layer']==='transportation');});
     if(!map.getSource('weather-risks')&&active&&h>=0){
       map.addSource('weather-risks',{type:'geojson',data:fc,attribution:'Municipal boundaries: <a href="https://www.geoboundaries.org/">geoBoundaries</a> · <a href="risk-areas/sources.json">национални източници</a>'});
       map.addLayer({id:'weather-risk-fill',type:'fill',source:'weather-risks',paint:{'fill-color':['match',['get','kind'],'ice','#9edafa','#fff1a3'],'fill-opacity':.16,'fill-outline-color':'rgba(0,0,0,0)'}},before?before.id:'route');
     }else if(map.getSource('weather-risks')&&riskRenderedFeatures!==fc)map.getSource('weather-risks').setData(fc);
-    riskRenderedSource=map.getSource('weather-risks');riskRenderedFeatures=fc;riskRenderedView=view;
-    var riskDock=document.getElementById('streetRisks');riskDock.replaceChildren();
-    var riskKinds=new Set();
-    (fc.features||[]).forEach(function(f){
-      if(api.streetView){
-        var point=[center.lng,center.lat],kind=f.properties.kind;
-        if(!riskKinds.has(kind)&&contains(f.geometry,point)){
-          riskKinds.add(kind);var button=document.createElement('button');button.className='weather-risk-label '+kind;
-          button.append(icon(kind==='ice'?'ice':'mist'),kind==='ice'?'Риск от заледяване':'Възможна мъгла');
-          button.onclick=function(){riskDetails(f,point);};riskDock.append(button);
-        }
-        return;
-      }
-      var bounds=map.getBounds(),b=f.properties.bbox;
-      if(b&&(b[2]<bounds.getWest()||b[0]>bounds.getEast()||b[3]<bounds.getSouth()||b[1]>bounds.getNorth()))return;
-      if(b){var corners=[[b[0],b[1]],[b[2],b[1]],[b[2],b[3]],[b[0],b[3]]].map(function(p){return map.project(p);});if(Math.max.apply(null,corners.map(function(p){return p.x;}))-Math.min.apply(null,corners.map(function(p){return p.x;}))<65||Math.max.apply(null,corners.map(function(p){return p.y;}))-Math.min.apply(null,corners.map(function(p){return p.y;}))<24)return;}
-
-      var box=map.getContainer().getBoundingClientRect(),candidates=[SSWeather.areaPoint(f.geometry)],obstacles=Array.from(document.querySelectorAll('.top,.chips,.side,.spdw,.maplibregl-ctrl,#weatherPanel,#bottomBar,.weather-warning-label')).map(function(e){return e.getBoundingClientRect();}).filter(function(r){return r.width&&r.height;});
-      [.45,.55,.35,.65,.75,.25].forEach(function(y){[.45,.3,.6,.2,.7].forEach(function(x){var ll=map.unproject([box.width*x,box.height*y]);candidates.push([ll.lng,ll.lat]);});});
-      var el=document.createElement('div'),ice=f.properties.kind==='ice';el.className='weather-risk-label '+f.properties.kind;el.setAttribute('aria-label',(ice?'Прогнозен риск от заледяване':'Прогнозна мъгла')+' в части от общината');
-      el.append(icon(ice?'ice':'mist'));var text=document.createElement('span');text.textContent=ice?'Риск от заледяване':'Възможна мъгла';el.append(text);
-      el.setAttribute('role','button');el.tabIndex=0;el.setAttribute('aria-label',text.textContent+' · '+f.properties.municipality+' · подробности');
-      el.addEventListener('click',function(e){e.stopPropagation();riskDetails(f,marker.getLngLat());});el.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();riskDetails(f,marker.getLngLat());}});
-      var marker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(candidates[0]).addTo(map),fits=false;
-      for(var n=0;n<candidates.length;n++){
-        if(!contains(f.geometry,candidates[n])||!map.getBounds().contains(candidates[n]))continue;
-        marker.setLngLat(candidates[n]);var size=el.getBoundingClientRect(),screen=map.project(candidates[n]),r={left:box.left+screen.x-size.width/2,right:box.left+screen.x+size.width/2,top:box.top+screen.y-size.height/2,bottom:box.top+screen.y+size.height/2};
-        var covered=obstacles.concat(riskMarkers.map(function(m){return m.getElement().getBoundingClientRect();})).some(function(o){return r.left<o.right+6&&r.right>o.left-6&&r.top<o.bottom+6&&r.bottom>o.top-6;});
-        var nameLayers=map.getStyle().layers.filter(function(l){return l.type==='symbol'&&l['source-layer']==='place';}).map(function(l){return l.id;});
-        if(nameLayers.length&&map.queryRenderedFeatures([[r.left-box.left-4,r.top-box.top-4],[r.right-box.left+4,r.bottom-box.top+4]],{layers:nameLayers}).length)continue;
-        if(covered||r.left<box.left+8||r.right>box.right-8||r.top<box.top+8||r.bottom>box.bottom-8)continue;
-        fits=[[r.left,r.top],[r.right,r.top],[r.right,r.bottom],[r.left,r.bottom]].every(function(p){var ll=map.unproject([p[0]-box.left,p[1]-box.top]);return contains(f.geometry,[ll.lng,ll.lat]);});
-        if(fits)break;
-      }
-      if(fits)riskMarkers.push(marker);else marker.remove();
-    });
+    riskRenderedSource=map.getSource('weather-risks');riskRenderedFeatures=fc;
+    if(api.onRisksChange)api.onRisksChange();
   }
   function render(){
     var h=data?data.times.indexOf(time/1000):-1;
@@ -683,10 +682,10 @@
       document.body.classList.toggle('street-view',api.streetView);
       zoneMarkers();
       drawRisks(data?data.times.indexOf(time/1000):-1);
-      if(api.onStreetChange)api.onStreetChange();
     }
   }
   api.mount=function(m){map=m;
+    $('weatherZone').onclick=function(e){if(e.target===this)this.close();};
     setInterval(syncRadar,5000);
     function syncBearing(){document.body.style.setProperty('--weather-bearing',map.getBearing()+'deg');}
     syncBearing();map.on('rotate',syncBearing);map.on('zoom',syncForecastZoom);
@@ -701,11 +700,11 @@
     map.on('moveend',updateView);map.on('resize',updateView);
     map.on('style.load',function(){if(active)render();});
     map.on('click',function(e){
-      if(!active||!map.getLayer('weather-risk-fill')||e.originalEvent&&e.originalEvent.target.closest('.weather-risk-label,.weather-place-label,.weather-warning-label'))return;
+      if(!active||e.originalEvent&&e.originalEvent.target.closest('.weather-risk-label,.weather-place-label,.weather-warning-label'))return;
       var priority=['pts-hit','secs','secs-up','cams','eu-camera-overview','eu-camera-border','it-tutor-road','eu-average-camera','eu-average-endpoint','eu-average-road'].filter(function(id){return !!map.getLayer(id);});if(priority.length&&map.queryRenderedFeatures(e.point,{layers:priority}).length)return;
-      var f=map.queryRenderedFeatures(e.point,{layers:['weather-risk-fill']})[0];if(f){riskDetails(f,e.lngLat);return;}
-      if(popup||mode==='risk'||!data)return;
-      var h=data.times.indexOf(time/1000),point=[e.lngLat.lng,e.lngLat.lat];
+      var point=[e.lngLat.lng,e.lngLat.lat];
+      if(showZoneDetails(point)||popup||mode==='risk'||!data)return;
+      var h=data.times.indexOf(time/1000);
       if(h<0)return;
       var info=reading(data,h,point,null,null,profiles);
       if(!info)return;

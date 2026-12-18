@@ -153,7 +153,7 @@
     updateWarnings();
     if(!country)$('warningStatus').textContent='Няма свързан официален канал за тази част от картата.';
   }
-  var warningMarkers=[],alerts=[], fetched=0, updated=0, regions, busy=false, seq=0, warningFailed=false, warningCount=0;
+  var alerts=[], fetched=0, updated=0, regions, busy=false, seq=0, warningFailed=false, warningCount=0;
   function badge() {
     var failed=warningFailed||(root.SSWeatherZones&&SSWeatherZones.failed), b=$('weatherInfoBtn');
     b.textContent=failed?'!':warningCount?'⚠ '+warningCount:'ⓘ';
@@ -167,30 +167,54 @@
     return json ? r.json() : r.text();
   }
   function sourceData() { return fetched && Date.now()-fetched < 900000 ? combine(alerts,selected) : {type:'FeatureCollection',features:[],unmapped:[]}; }
-  var centerWarnings, shownWarnings=new Map(), warningFrame=0;
+  var shownWarnings=new Map(), warningFrame=0;
   function scheduleWarnings(){
-    if(!warningFrame && (warningMarkers.length || shownWarnings.size))
+    if(!warningFrame && (enabled || shownWarnings.size))
       warningFrame=requestAnimationFrame(function(){warningFrame=0;positionWarnings();});
   }
+  api.refreshPosition=scheduleWarnings;
+  function warningsAt(point,at){
+    if(Date.now()-fetched>=900000)return [];
+    return drivingWarnings.filter(function(f){
+      var p=f.properties;
+      return p.start<=at && at<p.end && SSWeatherZones.contains(f.geometry,point);
+    });
+  }
+  api.zoneDetails=function(point){
+    if(!enabled || (mode!=='overview' && mode!=='risk'))return [];
+    var records=new Map();
+    warningsAt(point,selected).forEach(function(f){
+      var p=f.properties;
+      if(!records.has(warningKey(p)))records.set(warningKey(p),p);
+    });
+    return Array.from(records.values());
+  };
   function positionWarnings(){
-    var street=root.SSWeatherZones && SSWeatherZones.streetView;
-    var dock=street?$('streetWarnings'):centerWarnings, visible=new Set();
-    if(enabled && root.SSWeatherZones && dock && warningMarkers.length){
-      var canvas=map.getCanvas(), at=street?map.getCenter():map.unproject([canvas.clientWidth/2,canvas.clientHeight/2]);
-      warningMarkers.forEach(function(w){
-        if(!SSWeatherZones.contains(w.warningGeometry,[at.lng,at.lat]))return;
-        visible.add(w.warningKey);
-        var row=shownWarnings.get(w.warningKey);
-        if(!row){
-          row=document.createElement('div');row.className='weather-warning-label';
-          var icon=document.createElement('span');icon.className='weather-warning-icon';icon.textContent='!';icon.setAttribute('aria-hidden','true');
-          var title=document.createElement('strong');title.textContent=w.title;row.append(icon,title);
-          row.style.setProperty('--warning-color',w.color);shownWarnings.set(w.warningKey,row);
-        }
-        if(row.parentNode!==dock){row.classList.toggle('street-warning',!!street);dock.append(row);}
-        if(row.getAttribute('aria-hidden')!=='false'){
-          clearTimeout(row.fadeTimer);row.setAttribute('aria-hidden','false');
-        }
+    var dock=$('streetWarnings'), visible=new Set(),now=Date.now();
+    var point=enabled && selected===hour(now) && root.SSApp?.weatherPosition?.();
+    function show(key,text,color){
+      visible.add(key);
+      var row=shownWarnings.get(key);
+      if(!row){
+        row=document.createElement('div');row.className='weather-warning-label street-warning';
+        var icon=document.createElement('span');icon.className='weather-warning-icon';icon.textContent='!';icon.setAttribute('aria-hidden','true');
+        var title=document.createElement('strong');title.textContent=text;row.append(icon,title);
+        row.style.setProperty('--warning-color',color);shownWarnings.set(key,row);dock.append(row);
+      }
+      if(row.getAttribute('aria-hidden')!=='false'){
+        clearTimeout(row.fadeTimer);row.setAttribute('aria-hidden','false');
+      }
+    }
+    if(point && root.SSWeatherZones){
+      var fog=false;
+      warningsAt(point,now).forEach(function(f){
+        var p=f.properties;
+        if(p.title==='Мъгла')fog=true;
+        show(warningDisplayKey(p),p.title,p.color);
+      });
+      SSWeatherZones.drivingRisks(point,selected).forEach(function(f){
+        var ice=f.properties.kind==='ice';
+        if(ice||!fog)show('risk:'+f.properties.kind,ice?'Риск от заледяване':'Възможна мъгла',ice?'#62c6ff':'#e5af00');
       });
     }
     shownWarnings.forEach(function(row,key){
@@ -219,24 +243,20 @@
       root.SSApp.say("Внимание. "+p.title+".",false,"Caution. "+p.english+".");
     });
   };
+  function warningDetails(p){
+      var details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=p.title+' · '+p.area+' · '+({2:'жълт',3:'оранжев',4:'червен'}[p.level])+' код';details.append(summary);
+      [label(p.start)+' – '+label(p.end),p.description,p.instruction].filter(Boolean).forEach(function(s){var line=document.createElement('p');line.textContent=s;details.append(line);});
+      var source=document.createElement('a');source.href=warningCountry==='bulgaria'?'https://weather.bg/obshtini/':'https://meteoalarm.org/';source.target='_blank';source.rel='noopener';source.textContent='Официален източник: '+provider();details.append(source);
+      return details;
+  }
   function updateWarnings() {
     if (!map || !map.getSource('weather-warnings')) return;
     var data=sourceData();drivingWarnings=data.features;map.getSource('weather-warnings').setData(data);
-    var labeled=new Map();
-    if(enabled)data.features.forEach(function(f){
-      var p=f.properties,key=warningDisplayKey(p),w=labeled.get(key);
-      if(!w){w={warningKey:key,title:p.title,color:p.color,warningGeometry:{type:'MultiPolygon',coordinates:[]}};labeled.set(key,w);}
-      var polygons=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates;
-      w.warningGeometry.coordinates.push.apply(w.warningGeometry.coordinates,polygons);
-    });
-    warningMarkers=Array.from(labeled.values());
     scheduleWarnings();
     var list=$('weatherList');list.replaceChildren();var seen=new Set();
     data.features.map(function(f){return f.properties;}).concat(data.unmapped).forEach(function(p){
       var k=warningKey(p);if(seen.has(k))return;seen.add(k);
-      var li=document.createElement('li'),details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=p.title+' · '+p.area+' · '+({2:'жълт',3:'оранжев',4:'червен'}[p.level])+' код';details.append(summary);
-      [label(p.start)+' – '+label(p.end),p.description,p.instruction].filter(Boolean).forEach(function(s){var line=document.createElement('p');line.textContent=s;details.append(line);});
-      var source=document.createElement('a');source.href=warningCountry==='bulgaria'?'https://weather.bg/obshtini/':'https://meteoalarm.org/';source.target='_blank';source.rel='noopener';source.textContent='Официален източник: '+provider();details.append(source);li.append(details);list.append(li);
+      var li=document.createElement('li'),details=warningDetails(p);li.append(details);list.append(li);
     });
     $('weatherDetails').hidden=!seen.size;
     warningCount=seen.size;badge();
@@ -265,7 +285,7 @@
     before=before?before.id:undefined;
     if (!map.getSource('weather-warnings')) {
       map.addSource('weather-warnings',{type:'geojson',data:sourceData()});
-      map.addLayer({id:'weather-warning-fill',type:'fill',source:'weather-warnings',paint:{'fill-color':['get','color'],'fill-opacity':0}},before);
+      map.addLayer({id:'weather-warning-fill',type:'fill',source:'weather-warnings',paint:{'fill-color':['get','color'],'fill-opacity':0,'fill-outline-color':'rgba(0,0,0,0)'}},before);
     }
     map.setLayoutProperty('weather-warning-fill','visibility',enabled?'visible':'none');
     labelContrast();
@@ -340,12 +360,12 @@
     if(enabled && Number($('weatherHour').value)===0 && selected!==now){selected=now;forecast();}
   }
   api.mount=function(m){
-    map=m;centerWarnings=document.createElement('div');centerWarnings.className='weather-warning-center';map.getContainer().append(centerWarnings);
-    if(root.SSWeatherZones){SSWeatherZones.onStreetChange=positionWarnings;SSWeatherZones.onstatus=badge;SSWeatherZones.onForecastLoaded=syncCurrentHour;SSWeatherZones.mount(m);}
+    map=m;
+    if(root.SSWeatherZones){SSWeatherZones.onRisksChange=scheduleWarnings;SSWeatherZones.onstatus=badge;SSWeatherZones.onForecastLoaded=syncCurrentHour;SSWeatherZones.mount(m);}
     map.on('style.load',function(){labelPaint={};if(enabled)style();});
 
     map.on('click',function(){if(playback)play(false);});
-    map.on('move',scheduleWarnings);map.on('resize',scheduleWarnings);
+    setInterval(function(){if(shownWarnings.size)scheduleWarnings();},1000);
     map.on('moveend',function(){if(enabled){selectCountry();refreshWarnings();}});
     $('weatherToggle').onclick=function(){choose(enabled?'off':'overview');};$('weatherClose').onclick=function(){choose('off');};
     document.querySelectorAll('#weatherMenu [data-layer]').forEach(function(b){b.onclick=function(){choose(b.dataset.layer);};});

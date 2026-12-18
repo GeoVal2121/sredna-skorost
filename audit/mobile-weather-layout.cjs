@@ -48,6 +48,14 @@ function forecast() {
 async function checkLayout(page,dark,wind) {
   const box = selector => page.locator(selector).boundingBox();
   if (!live) assert(await page.locator('#weatherMenu').isVisible(),'Layers stay open in both themes');
+  const glass=await page.evaluate(()=>{
+    const panel=document.querySelector('#weatherPanel');
+    return [getComputedStyle(panel,'::before'),getComputedStyle(document.querySelector('#weatherMenu'))]
+      .map(style=>[style.backgroundImage,style.backdropFilter]);
+  });
+  assert.deepEqual(glass[0],glass[1],'Both weather bars use the same glass');
+  assert.match(glass[0][0],/linear-gradient/);
+  assert.match(glass[0][1],/blur\(2\.5px\)/);
   const panel = await box('#weatherPanel'), start = await box('#go');
   assert(panel && start && panel.y > 422 && panel.y+panel.height <= start.y && start.y-panel.y-panel.height < 50,
     'Weather panel must be immediately above Start');
@@ -158,7 +166,45 @@ async function scenario(browser,base,upgrade) {
           await menu.locator('[data-layer="'+layer+'"]').click();
           assert(await menu.isVisible());
           assert.equal(await menu.locator('[aria-checked=true]').getAttribute('data-layer'),layer);
+          assert.deepEqual(await page.evaluate(()=>[
+            testMap.getPaintProperty('weather-zones','raster-opacity'),
+            testMap.getPaintProperty('weather-risk-fill','fill-opacity'),
+            testMap.getPaintProperty('weather-warning-fill','fill-opacity')
+          ]),[1,.36,['overview','risk'].includes(layer)?.23:0],layer+' mobile contrast');
           assert(await page.locator('#streetForecast button').isVisible(),layer+' local forecast');
+          if(layer==='overview'){
+            assert(await page.locator('.weather-wind-arrow i').count()>=9,'Mobile wind coverage');
+            const warnings=page.locator('#streetWarnings .street-warning');
+            await page.evaluate(()=>{
+              const original=SSWeatherZones.drivingRisks, gps=SSApp.weatherPosition;
+              window.restoreWeather=()=>{SSWeatherZones.drivingRisks=original;SSApp.weatherPosition=gps;SSWeather.refreshPosition();};
+              SSWeatherZones.drivingRisks=point=>point[0]>25?[{properties:{kind:'fog'}}]:[];
+              SSApp.weatherPosition=()=>[26,43];
+              SSWeather.refreshPosition();
+            });
+            await warnings.waitFor({state:'visible',timeout:3000});
+            assert.match(await warnings.innerText(),/мъгла/i);
+            const zone=page.locator('#weatherZone');
+            for(const outside of [false,true]){
+              await page.evaluate(()=>{
+                const original=SSWeather.zoneDetails;
+                SSWeather.zoneDetails=()=>[{title:'Мъгла',area:'Велико Търново',level:2,end:Date.now()+3600000}];
+                const point=Array.from({length:20},(_,i)=>testMap.project([25.4+i*.1,42.7]))
+                  .find(pt=>!testMap.queryRenderedFeatures(pt).some(f=>/pts-hit|secs|cams|camera|tutor|average/.test(f.layer.id)));
+                try{testMap.fire('click',{point,lngLat:testMap.unproject(point),originalEvent:{target:testMap.getCanvas()}});}
+                finally{SSWeather.zoneDetails=original;}
+              });
+              assert.match(await zone.innerText(),/Мъгла - Велико Търново\s+До /);
+              const size=await zone.boundingBox();
+              assert(size.width<=235&&size.height<=56,JSON.stringify(size));
+              if(outside)await page.mouse.click(10,12);
+              else await zone.getByRole('button',{name:'Затвори'}).click();
+              assert(await zone.isHidden());
+            }
+            await page.evaluate(()=>{SSApp.weatherPosition=()=>[24,43];SSWeather.refreshPosition();});
+            await warnings.waitFor({state:'detached',timeout:3000});
+            await page.evaluate(()=>window.restoreWeather());
+          }
           for(const [selector,expected] of [['i',layer!=='precip'],['.snow',layer!=='wind']]){
             const running=await page.locator('.weather-wind-arrow '+selector).evaluateAll(nodes=>nodes.some(n=>n.getAnimations().some(a=>a.playState==='running')));
             assert.equal(running,expected,layer+' '+selector);
@@ -221,7 +267,12 @@ async function scenario(browser,base,upgrade) {
             }else assert(before!==await frame(),'Forecast must change '+layer+' '+center);
           }
         }
-        console.log('PASS European animated weather fields');
+        await page.setViewportSize({width:1100,height:800});
+        await page.waitForFunction(()=>testMap.getPaintProperty('weather-zones','raster-opacity')===.72);
+        await page.setViewportSize({width:740,height:360});
+        await page.waitForFunction(()=>testMap.getPaintProperty('weather-zones','raster-opacity')===1);
+        await page.setViewportSize({width:360,height:640});
+        console.log('PASS European animated weather fields and mobile contrast');
         await page.locator('#weatherClose').click();
         assert(await page.locator('#weatherPanel').isHidden());
         assert.equal(await page.locator('.weather-wind-arrow').count(),0);

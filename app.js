@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.18-4";
+  var APP_VERSION = "2026.12.18-5";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -254,6 +254,7 @@
       }
     }
     lastFix = fix;
+    window.SSWeather?.refreshPosition?.();
     if (window.SSReports && !demoTimer && watchId != null) window.SSReports.update(fix);
     var evs = tracker.feed(fix);
     evs.forEach(onEvent);
@@ -295,7 +296,7 @@
   }
   function stop() {
     if (watchId != null) navigator.geolocation.clearWatch(watchId);
-    watchId = null; window.SSReports?.stop(); clearRoadWarning(); stopDemo(); hush();
+    watchId = null; window.SSWeather?.refreshPosition?.(); window.SSReports?.stop(); clearRoadWarning(); stopDemo(); hush();
     if (wake) { try { wake.release(); } catch (e) { } wake = null; }
     $("go").textContent = "Старт"; $("go").classList.remove("on");
     $("gps").textContent = "GPS: изкл."; $("gps").className = "chip";
