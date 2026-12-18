@@ -312,6 +312,7 @@
   function play(run){
     clearInterval(playback);playback=null;
     var button=$('weatherPlay'),slider=$('weatherHour');
+    if(!button)return; // Cached maps from before playback can still call play(false).
     button.textContent=run?'Ⅱ':'▶';
     button.setAttribute('aria-label',run?'Пауза':'Пусни прогнозата');
     if(!run)return;
@@ -351,7 +352,8 @@
 
     document.addEventListener('keydown',function(e){if($('weatherMenu').hidden)return;if(e.key==='Escape'){choose('off');}else if($('weatherMenu').contains(e.target)&&['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();var items=Array.from($('weatherMenu').querySelectorAll('button')),i=items.indexOf(document.activeElement);items[e.key==='Home'?0:e.key==='End'?items.length-1:(i+(['ArrowDown','ArrowRight'].includes(e.key)?1:-1)+items.length)%items.length].focus();}});
 
-    $('weatherPlay').onclick=function(){play(!playback);};
+    var playButton=document.getElementById('weatherPlay');
+    if(playButton)playButton.onclick=function(){play(!playback);};
     document.addEventListener('visibilitychange',function(){if(document.hidden)play(false);});
     $('weatherInfoBtn').onclick=function(){play(false);$('weatherInfo').showModal();};
     $('weatherHour').onpointerdown=function(){play(false);};
