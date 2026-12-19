@@ -42,7 +42,8 @@ function forecast() {
   const times = Array.from({length:50},(_,i)=>hour+(i-1)*3600);
   return { model:'icon_eu', generated:Date.now(), times, windComponents:'towards-east-north-kmh',
     grid:{west:22,south:41.1,step:0.3,cols:24,rows:12},
-    cells:Array(288).fill([-1,90,0,1,2,0,71,10000,70].map(n=>times.map(()=>n))) };
+    cells:Array(288).fill([-1,90,0,1,2,0,71,10000,70].map((n,f)=>times.map((_,i)=>
+      i===47?[6,90,2,0,2,0,61,10000,70][f]:i===48?[6,20,0,0,2,0,0,10000,70][f]:n))) };
 }
 
 async function checkLayout(page,dark,wind) {
@@ -224,7 +225,13 @@ async function scenario(browser,base,upgrade) {
         await page.locator('.weather-wind-arrow .snow').first().waitFor({timeout:5000});
         await page.mouse.click(130,330);
         await page.getByText('Прогноза за точката',{exact:false}).waitFor({timeout:5000});
-        await page.locator('.weather-place-popup .maplibregl-popup-close-button').click();
+        const pointDialog=page.locator('#weatherZone');
+        assert(await pointDialog.evaluate(el=>el.matches(':modal')&&el.scrollWidth<=el.clientWidth));
+        await pointDialog.getByRole('button',{name:'Затвори'}).click();
+        await page.locator('#streetForecast button').click();
+        assert(await pointDialog.isVisible());
+        await page.mouse.click(10,12);
+        assert(await pointDialog.isHidden());
         const particles=await page.evaluateHandle(()=>Array.from(document.querySelectorAll('.weather-wind-arrow i,.weather-wind-arrow span'),e=>e.getAnimations()[0]));
         await page.locator('#weatherPlay').click();
         assert(await particles.evaluate(list=>list.length>0&&list.every(a=>a?.effect.target.isConnected&&a.playState==='running')),'Playback must preserve ongoing animations');
@@ -239,6 +246,16 @@ async function scenario(browser,base,upgrade) {
         await page.locator('#weatherPlay').click();
         await page.locator('#weatherNow').click();
         assert.equal(await page.locator('#weatherHour').inputValue(),'0');
+        await page.evaluate(()=>testMap.jumpTo({center:[25,42.6],zoom:10}));
+        for(const [hour,kind] of [[0,'snow'],[46,'rain'],[47,null]]){
+          await page.locator('#weatherHour').evaluate((s,h)=>{s.value=h;s.dispatchEvent(new Event('input'));},hour);
+          await page.waitForFunction(k=>{
+            const drops=[...document.querySelectorAll('.weather-wind-arrow span')];
+            return k?drops.length>=3&&drops.every(d=>d.className===k&&d.getAnimations()[0]?.playState==='running')
+              &&new Set(drops.slice(0,3).map(d=>getComputedStyle(d).animationDelay)).size===3:!drops.length;
+          },kind,{timeout:5000});
+        }
+        await page.locator('#weatherNow').click();
         for(const center of [[26.1,44.43],[22.94,40.64],[2.35,48.86],[18.07,59.33]]){
           await page.evaluate(center=>window.testMap.jumpTo({center,zoom:6}),center);
           await page.waitForFunction(()=>{

@@ -186,7 +186,7 @@
   if(typeof document==='undefined')return;
   var gridKey, map,data,pending,active=false,time=0,mode="overview";
   var $=function(id){return document.getElementById(id);};
-  var markers=[],popup,municipalities,municipalitiesPending,municipalityFailed=false;
+  var markers=[],municipalities,municipalitiesPending,municipalityFailed=false;
   var evidence={},evidenceBusy=0,evidencePending=new Set(),evidenceRetry={},evidenceFailed=false;
   var europeanAreas, europeanView, tileIndex, riskTiles=new Map();
   function localAreas(){return data?.model==='met_no'?null:data?.model==='best_match'?europeanAreas:municipalities;}
@@ -268,12 +268,10 @@
     }
   }
   function icon(name){var img=document.createElement('img');img.src='lib/weather-icons/'+name+'.svg';img.alt='';return img;}
-  function closeDetails(){if(popup){popup.remove();popup=null;}}
   function showZoneDetails(point){
     if(!$('weatherZone'))return false;
     var warnings=root.SSWeather.zoneDetails(point),risks=api.drivingRisks(point,time);
     if(!warnings.length&&!risks.length)return false;
-    closeDetails();
     var content=$('weatherZoneContent');
     content.replaceChildren();
     function add(title,area,info,color,level){
@@ -302,7 +300,9 @@
     return true;
   }
   function details(place,h,button){
-    closeDetails();var {v,w,wet,c,local}=place.reading;
+    var dialog=$('weatherZone');
+    if(!dialog)return;
+    var {v,w,wet,c,local}=place.reading;
     if(!v)return;
     var box=document.createElement('div');box.className='weather-place-details';
     var title=document.createElement('strong');title.textContent=place.name+' · '+new Date(data.times[h]*1000).toLocaleTimeString('bg-BG',{timeZone:'Europe/Sofia',hour:'2-digit',minute:'2-digit'});box.append(title);
@@ -313,15 +313,14 @@
     row('cloud-rain',wet===true?'Има валеж':wet===false?'Без валеж':v[2]===null?'Валежи: няма данни':'Валежи '+v[2].toLocaleString('bg-BG',{minimumFractionDigits:1,maximumFractionDigits:1})+' мм/ч');
     row(c.icon,c.text);
     if(Number.isFinite(local?.visibility))row('mist','Видимост при станцията '+(local.minimum?'≥ ':'')+(local.visibility/1000).toLocaleString('bg-BG',{maximumFractionDigits:2})+' км');
-    var at=place.point;
-    if(button){
-      button.setAttribute('aria-expanded','true');
-      var rect=button.getBoundingClientRect(),mapRect=map.getContainer().getBoundingClientRect();
-      at=map.unproject([rect.x+rect.width/2-mapRect.x,rect.y+rect.height/2-mapRect.y]);
-    }
-    popup=new maplibregl.Popup({className:'weather-place-popup',maxWidth:'230px',offset:22,closeOnMove:true,focusAfterOpen:true}).setLngLat(at).setDOMContent(box).addTo(map);
-    var opened=popup;popup.on('close',function(){button?.setAttribute('aria-expanded','false');if(popup===opened)popup=null;});
-    var close=popup.getElement().querySelector('button');if(close)close.setAttribute('aria-label','Затвори прогнозата');
+    $('weatherZoneContent').replaceChildren(box);
+    dialog.setAttribute('aria-label',title.textContent);
+    button?.setAttribute('aria-expanded','true');
+    dialog.addEventListener('close',function(){
+      button?.setAttribute('aria-expanded','false');
+      dialog.setAttribute('aria-label','Подробности за зоната');
+    },{once:true});
+    dialog.showModal();
   }
   // One fixed geographic texture per forecast frame. MapLibre handles zoom, rotation and pitch.
   var fieldData,fieldFrame,fieldSource,fieldLocal;
@@ -442,18 +441,16 @@
     var mobile=box.width<=600;
     if(mobile)gap=Math.min(gap,Math.max(92,box.width/3));
     var startX=mobile?(box.width-Math.floor((box.width-90)/gap)*gap)/2:55;
-    for(var row=0,y=150;visible&&y<box.height-160;row++,y+=gap)for(var col=0,x=startX;x<box.width-40;col++,x+=gap){
+    function at(x,y){
       var point=map.unproject([x,y]),lon=point.lng,lat=point.lat;
-      if(lon< -36||lon>=78||lat<30||lat>=87)continue;
+      if(lon< -36||lon>=78||lat<30||lat>=87)return;
       var d=data,index=h,v=h>=0?sample(data,h,lon,lat):null;
       if(!v&&wideHour>=0){d=wideData;index=wideHour;v=sample(d,index,lon,lat);}
-      if(!v)continue;
-      var w=windAt(d,index,lon,lat);
-      var kind=mode!=='wind'&&precipitationKind(d,index,lon,lat,v);
-      var flow=mode!=='precip'&&w&&w.speed>=.5;
-      if(!kind&&!flow)continue;
+      if(v)return {point,d,index,kind:mode!=='wind'&&precipitationKind(d,index,lon,lat,v)};
+    }
+    function markerAt(key,point){
       // Preserve the animation phase for each screen cell across forecast updates.
-      var key=col+':'+row,marker=windMarkers.get(key),el;
+      var marker=windMarkers.get(key),el;
       if(!marker){
         el=document.createElement('div');el.className='weather-wind-arrow';el.setAttribute('aria-hidden','true');
         marker=new maplibregl.Marker({element:el}).setLngLat(point).addTo(map);
@@ -463,19 +460,36 @@
         if(prev.lng!==point.lng||prev.lat!==point.lat)marker.setLngLat(point);
       }
       next.set(key,marker);
-      var line=el.querySelector('i'),drops=el.querySelector('span'),phase=(col*.618+row*.414+.17)%1;
-      if(flow){
+      return el;
+    }
+    for(var row=0,y=150;visible&&y<box.height-160;row++,y+=gap)for(var col=0,x=startX;x<box.width-40;col++,x+=gap){
+      var key=col+':'+row,phase=(col*.618+row*.414+.17)%1;
+      var cell=at(x,y),w=cell&&mode!=='precip'&&windAt(cell.d,cell.index,cell.point.lng,cell.point.lat);
+      if(w&&w.speed>=.5){
+        var el=markerAt('w'+key,cell.point),line=el.querySelector('i');
         if(!line){line=document.createElement('i');line.style.animationDelay=-phase*3+'s';el.append(line);}
         line.style.rotate='calc('+w.towards+'deg - var(--weather-bearing,0deg))';
         line.style.animationDuration=Math.max(.85,3.8-w.speed*.065)+'s';
-      }else line?.remove();
-      if(kind){
-        if(!drops){drops=document.createElement('span');drops.style.animationDelay=-phase*2+'s';el.append(drops);}
-        if(drops.className!==kind){
-          drops.className=kind;
-          drops.textContent=kind==='snow'?'❄  ·  ❄':'╱  ╱  ╱';
+      }
+      if(mode==='wind')continue;
+      // Narrow wet bands can pass between wind anchors. Keep the particles over the wet sample.
+      if(!cell?.kind){
+        var right=x+gap>=box.width-40?box.width-12:x+gap/2;
+        var bottom=y+gap>=box.height-160?box.height-160:y+gap/2;
+        for(var sy=Math.max(120,y-gap/2);sy<bottom&&!cell?.kind;sy+=gap/6){
+          for(var sx=col?x-gap/2:12;sx<right&&!cell?.kind;sx+=gap/6)cell=at(sx,sy);
         }
-      }else drops?.remove();
+      }
+      if(!cell?.kind)continue;
+      var group=markerAt('p'+key,cell.point);
+      if(group.firstChild?.className===cell.kind)continue;
+      group.replaceChildren();
+      for(var j=0;j<3;j++){
+        var drop=document.createElement('span');
+        drop.className=cell.kind;
+        drop.style.animationDelay=-(phase+j/3)*(cell.kind==='snow'?3.3:1.5)+'s';
+        group.append(drop);
+      }
     }
     windMarkers.forEach(function(m,key){if(!next.has(key))m.remove();});
     windMarkers=next;
@@ -542,7 +556,7 @@
   function zoneMarkers(t){
     markerTime=typeof t==='number'?t:time;
     var dock=document.getElementById("streetForecast"),showRegional=false;
-    placesDirty=false;closeDetails();markers.forEach(function(m){m.remove();});markers=[];
+    placesDirty=false;markers.forEach(function(m){m.remove();});markers=[];
     var h=data?data.times.indexOf(markerTime/1000):-1;if(!map.getStyle()||!active||h<0){
       dock.replaceChildren();
       var point=localPoint(markerTime);
@@ -704,7 +718,7 @@
       if(!active||e.originalEvent&&e.originalEvent.target.closest('.weather-risk-label,.weather-place-label,.weather-warning-label'))return;
       var priority=['pts-hit','secs','secs-up','cams','eu-camera-overview','eu-camera-border','it-tutor-road','eu-average-camera','eu-average-endpoint','eu-average-road'].filter(function(id){return !!map.getLayer(id);});if(priority.length&&map.queryRenderedFeatures(e.point,{layers:priority}).length)return;
       var point=[e.lngLat.lng,e.lngLat.lat];
-      if(showZoneDetails(point)||popup||mode==='risk'||!data)return;
+      if(showZoneDetails(point)||mode==='risk'||!data)return;
       var h=data.times.indexOf(time/1000);
       if(h<0)return;
       var info=reading(data,h,point,null,null,profiles);
