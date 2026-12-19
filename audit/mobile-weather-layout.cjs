@@ -251,7 +251,9 @@ async function scenario(browser,base,upgrade) {
           await page.locator('#weatherHour').evaluate((s,h)=>{s.value=h;s.dispatchEvent(new Event('input'));},hour);
           await page.waitForFunction(k=>{
             const drops=[...document.querySelectorAll('.weather-wind-arrow span')];
-            return k?drops.length>=3&&drops.every(d=>d.className===k&&d.getAnimations()[0]?.playState==='running')
+            return k?drops.length>=36&&drops.every(d=>d.className===k&&d.getAnimations()[0]?.playState==='running')
+              &&parseFloat(getComputedStyle(drops[0]).width)<=(k==='rain'?2:10)
+              &&(k!=='rain'||getComputedStyle(drops[0]).rotate!=='none')
               &&new Set(drops.slice(0,3).map(d=>getComputedStyle(d).animationDelay)).size===3:!drops.length;
           },kind,{timeout:5000});
         }

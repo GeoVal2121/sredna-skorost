@@ -462,26 +462,35 @@
       next.set(key,marker);
       return el;
     }
-    for(var row=0,y=150;visible&&y<box.height-160;row++,y+=gap)for(var col=0,x=startX;x<box.width-40;col++,x+=gap){
+    for(var row=0,y=150;visible&&mode!=='precip'&&y<box.height-160;row++,y+=gap)for(var col=0,x=startX;x<box.width-40;col++,x+=gap){
       var key=col+':'+row,phase=(col*.618+row*.414+.17)%1;
-      var cell=at(x,y),w=cell&&mode!=='precip'&&windAt(cell.d,cell.index,cell.point.lng,cell.point.lat);
+      var cell=at(x,y),w=cell&&windAt(cell.d,cell.index,cell.point.lng,cell.point.lat);
       if(w&&w.speed>=.5){
         var el=markerAt('w'+key,cell.point),line=el.querySelector('i');
         if(!line){line=document.createElement('i');line.style.animationDelay=-phase*3+'s';el.append(line);}
         line.style.rotate='calc('+w.towards+'deg - var(--weather-bearing,0deg))';
         line.style.animationDuration=Math.max(.85,3.8-w.speed*.065)+'s';
       }
-      if(mode==='wind')continue;
+    }
+    // Denser precipitation, independent of wind arrow spacing.
+    gap=Math.max(60,gap/2);
+    for(row=0,y=150;visible&&mode!=='wind'&&y<box.height-160;row++,y+=gap)for(col=0,x=gap/2;x<box.width;col++,x+=gap){
+      key=col+':'+row;phase=(col*.618+row*.414+.17)%1;
+      cell=at(x,y);
       // Narrow wet bands can pass between wind anchors. Keep the particles over the wet sample.
       if(!cell?.kind){
-        var right=x+gap>=box.width-40?box.width-12:x+gap/2;
+        var right=x+gap>=box.width?box.width-12:x+gap/2;
         var bottom=y+gap>=box.height-160?box.height-160:y+gap/2;
-        for(var sy=Math.max(120,y-gap/2);sy<bottom&&!cell?.kind;sy+=gap/6){
-          for(var sx=col?x-gap/2:12;sx<right&&!cell?.kind;sx+=gap/6)cell=at(sx,sy);
+        for(var sy=Math.max(120,y-gap/2);sy<bottom&&!cell?.kind;sy+=gap/3){
+          for(var sx=col?x-gap/2:12;sx<right&&!cell?.kind;sx+=gap/3)cell=at(sx,sy);
         }
       }
       if(!cell?.kind)continue;
       var group=markerAt('p'+key,cell.point);
+      if(cell.kind==='rain'){
+        w=windAt(cell.d,cell.index,cell.point.lng,cell.point.lat);
+        group.style.setProperty('--rain-angle',w?'calc('+(-Math.min(32,w.speed*2))+'deg * sin('+w.towards+'deg - var(--weather-bearing,0deg)))':'20deg');
+      }
       if(group.firstChild?.className===cell.kind)continue;
       group.replaceChildren();
       for(var j=0;j<3;j++){

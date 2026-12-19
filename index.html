@@ -120,11 +120,12 @@ html .weather-place-label img.weather-condition-icon,html.dark .weather-place-la
 html.dark .weather-wind-arrow{color:#dafaff;filter:drop-shadow(0 0 1px #10304c)}
 .weather-wind-arrow i{position:absolute;left:0;top:-24px;width:1.6px;height:48px;background:linear-gradient(currentColor,transparent);animation:weather-wind-flow 2s linear infinite}
 .weather-wind-arrow i:before{content:"";position:absolute;left:-2.2px;top:0;width:6px;height:6px;border:solid currentColor;border-width:1.6px 1.6px 0 0;transform:rotate(-45deg)}
-.weather-wind-arrow span{position:absolute;top:-7px;left:-6px;width:13px;height:15px}
-.weather-wind-arrow span:first-of-type{left:-24px}
-.weather-wind-arrow span:last-of-type{left:12px}
-.weather-wind-arrow .rain{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 16'%3E%3Cpath d='M6 1Q1 8 1 10a5 5 0 0 0 10 0Q11 8 6 1Z' fill='%231a9aff' stroke='%230569af'/%3E%3Cpath d='M3 10q0 2 2 3' fill='none' stroke='white' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;animation:wx-rain 1.5s linear infinite}
-.weather-wind-arrow .snow{width:17px;height:17px;background:#006ab5;mask:url(lib/weather-icons/snowflake.svg) center/contain no-repeat;animation:wx-snow 3.3s linear infinite}
+.weather-wind-arrow span{position:absolute;top:-5px;left:0;opacity:.68}
+.weather-wind-arrow span:first-of-type{left:-20px}
+.weather-wind-arrow span:last-of-type{left:20px}
+.weather-wind-arrow .rain{width:1.6px;height:12px;border-radius:2px;background:linear-gradient(transparent,#50baff 45%,#007adf);rotate:var(--rain-angle,20deg);animation:wx-rain 1.5s linear infinite}
+.weather-wind-arrow .snow{width:9px;height:9px;background:#1289db;mask:url(lib/weather-icons/snowflake.svg) center/contain no-repeat;animation:wx-snow 3.3s linear infinite}
+html.dark .weather-wind-arrow .rain{background:linear-gradient(transparent,#81daff 45%,#c2f2ff)}
 html.dark .weather-wind-arrow .snow{background:#e5fbff}
 @media(max-width:600px){
   .weather-wind-arrow i{width:2px}
@@ -134,8 +135,8 @@ html.dark .weather-wind-arrow .snow{background:#e5fbff}
 }
 @keyframes mobile-wind-flow{0%{transform:translateY(25px);opacity:0}15%,85%{opacity:.94}100%{transform:translateY(-25px);opacity:0}}
 @keyframes weather-wind-flow{0%{transform:translateY(25px);opacity:0}25%,75%{opacity:.8}100%{transform:translateY(-25px);opacity:0}}
-@keyframes wx-rain{0%{transform:translate(6px,-24px) rotate(14deg);opacity:0}15%,80%{opacity:.95}100%{transform:translate(-6px,24px) rotate(14deg);opacity:0}}
-@keyframes wx-snow{0%{transform:translate(-4px,-24px) rotate(-35deg);opacity:0}18%,82%{opacity:1}50%{transform:translate(4px,0) rotate(5deg)}100%{transform:translate(-4px,24px) rotate(45deg);opacity:0}}
+@keyframes wx-rain{0%{transform:translateY(-28px);opacity:0}20%,75%{opacity:.68}100%{transform:translateY(28px);opacity:0}}
+@keyframes wx-snow{0%{transform:translate(-4px,-24px) rotate(-35deg);opacity:0}18%,82%{opacity:.72}50%{transform:translate(4px,0) rotate(5deg)}100%{transform:translate(-4px,24px) rotate(45deg);opacity:0}}
 @media(prefers-reduced-motion:reduce){.weather-wind-arrow i,.weather-wind-arrow span{animation:none}}
 
 #streetWeather{position:relative;isolation:isolate;align-self:flex-start;width:fit-content;margin-inline:20px;max-width:calc(100% - 40px);color:var(--tx);--forecast-backdrop:rgba(255,255,255,.9)}
@@ -591,27 +592,27 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
 <div class="toast" id="toast"></div>
 
 </div>
-<script defer src="install.js?v=2026.12.19-2"></script>
-<script defer src="viewport.js?v=2026.12.19-2"></script>
-<script defer src="towns.js?v=2026.12.19-2"></script>
-<script defer src="data.js?v=2026.12.19-2"></script>
-<script defer src="road-countries.js?v=2026.12.19-2"></script>
-<script defer src="roadlim.js?v=2026.12.19-2"></script>
+<script defer src="install.js?v=2026.12.19-3"></script>
+<script defer src="viewport.js?v=2026.12.19-3"></script>
+<script defer src="towns.js?v=2026.12.19-3"></script>
+<script defer src="data.js?v=2026.12.19-3"></script>
+<script defer src="road-countries.js?v=2026.12.19-3"></script>
+<script defer src="roadlim.js?v=2026.12.19-3"></script>
 <script defer src="eu-cameras.js"></script>
-<script defer src="cameras.js?v=2026.12.19-2"></script>
-<script defer src="geometry.js?v=2026.12.19-2"></script>
-<script defer src="direction-geometry.js?v=2026.12.19-2"></script>
+<script defer src="cameras.js?v=2026.12.19-3"></script>
+<script defer src="geometry.js?v=2026.12.19-3"></script>
+<script defer src="direction-geometry.js?v=2026.12.19-3"></script>
 <script defer src="eu-tracks.js"></script>
-<script defer src="core.js?v=2026.12.19-2"></script>
-<script defer src="app.js?v=2026.12.19-2"></script>
-<script defer src="reports.js?v=2026.12.19-2"></script>
+<script defer src="core.js?v=2026.12.19-3"></script>
+<script defer src="app.js?v=2026.12.19-3"></script>
+<script defer src="reports.js?v=2026.12.19-3"></script>
 <script defer src="lib/maplibre-gl.js?v=45a9b07a9189"></script>
-<script defer src="feed-areas.js?v=2026.12.19-2"></script>
-<script defer src="weather-zones.js?v=2026.12.19-2"></script>
-<script defer src="weather.js?v=2026.12.19-2"></script>
-<script defer src="google-driving.js?v=2026.12.19-2"></script>
-<script defer src="map.js?v=2026.12.19-2"></script>
-<script defer src="navcore.js?v=2026.12.19-2"></script>
-<script defer src="nav.js?v=2026.12.19-2"></script>
+<script defer src="feed-areas.js?v=2026.12.19-3"></script>
+<script defer src="weather-zones.js?v=2026.12.19-3"></script>
+<script defer src="weather.js?v=2026.12.19-3"></script>
+<script defer src="google-driving.js?v=2026.12.19-3"></script>
+<script defer src="map.js?v=2026.12.19-3"></script>
+<script defer src="navcore.js?v=2026.12.19-3"></script>
+<script defer src="nav.js?v=2026.12.19-3"></script>
 </body>
 </html>
