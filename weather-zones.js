@@ -440,7 +440,9 @@
     var box=map.getContainer().getBoundingClientRect(),gap=Math.max(mode==='wind'?105:144,Math.sqrt(box.width*box.height/36));
     var mobile=box.width<=600;
     if(mobile)gap=Math.min(gap,Math.max(92,box.width/3));
-    var startX=mobile?(box.width-Math.floor((box.width-90)/gap)*gap)/2:55;
+    // Sample half a screen beyond each edge, so panning shows particles that are already there.
+    var mx=Math.round(box.width/2),my=Math.round(box.height/2);
+    var startX=(mobile?(box.width-Math.floor((box.width-90)/gap)*gap)/2:55)-Math.ceil(mx/gap)*gap;
     function at(x,y){
       var point=map.unproject([x,y]),lon=point.lng,lat=point.lat;
       if(lon< -36||lon>=78||lat<30||lat>=87)return;
@@ -448,60 +450,92 @@
       if(!v&&wideHour>=0){d=wideData;index=wideHour;v=sample(d,index,lon,lat);}
       if(v)return {point,d,index,kind:mode!=='wind'&&precipitationKind(d,index,lon,lat,v)};
     }
-    function markerAt(key,point){
-      // Preserve the animation phase for each screen cell across forecast updates.
-      var marker=windMarkers.get(key),el;
-      if(!marker){
-        el=document.createElement('div');el.className='weather-wind-arrow';el.setAttribute('aria-hidden','true');
-        marker=new maplibregl.Marker({element:el}).setLngLat(point).addTo(map);
-      }else{
-        el=marker.getElement();
-        var prev=marker.getLngLat();
-        if(prev.lng!==point.lng||prev.lat!==point.lat)marker.setLngLat(point);
-      }
-      next.set(key,marker);
-      return el;
-    }
-    for(var row=0,y=150;visible&&mode!=='precip'&&y<box.height-160;row++,y+=gap)for(var col=0,x=startX;x<box.width-40;col++,x+=gap){
-      var key=col+':'+row,phase=(col*.618+row*.414+.17)%1;
+    var parts=[];
+    var y0=150-Math.ceil((150+my)/gap)*gap;
+    for(var row=0,y=y0;visible&&mode!=='precip'&&y<box.height+my;row++,y+=gap)for(var col=0,x=startX;x<box.width+mx;col++,x+=gap){
+      var phase=(col*.618+row*.414+.17)%1;
       var cell=at(x,y),w=cell&&windAt(cell.d,cell.index,cell.point.lng,cell.point.lat);
-      if(w&&w.speed>=.5){
-        var el=markerAt('w'+key,cell.point),line=el.querySelector('i');
-        if(!line){line=document.createElement('i');line.style.animationDelay=-phase*3+'s';el.append(line);}
-        line.style.rotate='calc('+w.towards+'deg - var(--weather-bearing,0deg))';
-        line.style.animationDuration=Math.max(.85,3.8-w.speed*.065)+'s';
-      }
+      if(w&&w.speed>=.5)parts.push({k:'w',lng:cell.point.lng,lat:cell.point.lat,dir:w.towards,dur:Math.max(.85,3.8-w.speed*.065),ph:phase});
     }
     // Denser precipitation, independent of wind arrow spacing.
     gap=Math.max(60,gap/2);
-    for(row=0,y=150;visible&&mode!=='wind'&&y<box.height-160;row++,y+=gap)for(col=0,x=gap/2;x<box.width;col++,x+=gap){
-      key=col+':'+row;phase=(col*.618+row*.414+.17)%1;
+    y0=150-Math.ceil((150+my)/gap)*gap;
+    for(row=0,y=y0;visible&&mode!=='wind'&&y<box.height+my;row++,y+=gap)for(col=0,x=gap/2-Math.ceil(mx/gap)*gap;x<box.width+mx;col++,x+=gap){
+      phase=(col*.618+row*.414+.17)%1;
       cell=at(x,y);
-      // Narrow wet bands can pass between wind anchors. Keep the particles over the wet sample.
-      if(!cell?.kind){
-        var right=x+gap>=box.width?box.width-12:x+gap/2;
-        var bottom=y+gap>=box.height-160?box.height-160:y+gap/2;
-        for(var sy=Math.max(120,y-gap/2);sy<bottom&&!cell?.kind;sy+=gap/3){
-          for(var sx=col?x-gap/2:12;sx<right&&!cell?.kind;sx+=gap/3)cell=at(sx,sy);
+      // Narrow wet bands can pass between sample points. Keep the particles over the wet sample.
+      for(var sy=y-gap/3;sy<=y+gap/3&&!cell?.kind;sy+=gap/3)for(var sx=x-gap/3;sx<=x+gap/3&&!cell?.kind;sx+=gap/3)cell=at(sx,sy);
+      if(!cell?.kind)continue;
+      var tilt=20,tw=null;
+      if(cell.kind==='rain'){w=windAt(cell.d,cell.index,cell.point.lng,cell.point.lat);if(w)tw={dir:w.towards,amp:-Math.min(32,w.speed*2)};}
+      parts.push({k:cell.kind,lng:cell.point.lng,lat:cell.point.lat,ph:phase,tilt:tilt,tw:tw});
+    }
+    windMarkers.forEach(function(m){m.remove();});windMarkers=new Map();
+    fx.parts=parts;fxStart();
+  }
+  // All rain, snow and wind particles share one canvas above the map. It follows the map every frame,
+  // which costs far less on phones than hundreds of animated markers.
+  var fx={parts:[],canvas:null,raf:0};
+  function fxCanvas(){
+    if(fx.canvas&&fx.canvas.isConnected)return fx.canvas;
+    var c=document.createElement('canvas');c.className='weather-fx';c.setAttribute('aria-hidden','true');
+    c.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:1';
+    map.getCanvasContainer().appendChild(c);
+    return fx.canvas=c;
+  }
+  function fxStart(){
+    if(!fx.parts.length){if(fx.canvas){var c=fx.canvas.getContext('2d');c.clearRect(0,0,fx.canvas.width,fx.canvas.height);}cancelAnimationFrame(fx.raf);fx.raf=0;return;}
+    if(!fx.raf)fx.raf=requestAnimationFrame(fxFrame);
+  }
+  // Same snowflake as the forecast icons (Tabler, MIT) and a slim droplet, drawn in a 24-unit box.
+  var FLAKE=typeof Path2D!=='undefined'&&new Path2D('M10 4l2 1l2 -1M12 2v6.5l3 1.72M17.928 6.268l.134 2.232l1.866 1.232M20.66 7l-5.629 3.25l.01 3.458M19.928 14.268l-1.866 1.232l-.134 2.232M20.66 17l-5.629 -3.25l-2.99 1.738M14 20l-2 -1l-2 1M12 22v-6.5l-3 -1.72M6.072 17.732l-.134 -2.232l-1.866 -1.232M3.34 17l5.629 -3.25l-.01 -3.458M4.072 9.732l1.866 -1.232l.134 -2.232M3.34 7l5.629 3.25l2.99 -1.738');
+  var DROP=typeof Path2D!=='undefined'&&new Path2D('M12 1.5C11 4.5 8.5 10.5 8.5 14.5a3.5 3.5 0 0 0 7 0C15.5 10.5 13 4.5 12 1.5z');
+  // Three particles in a small triangle, like the forecast snow icon.
+  var CLUSTER=[[-8,-4],[8,-7],[0,8]];
+  var still=root.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function fxFrame(now){
+    fx.raf=0;
+    if(!active||!fx.parts.length)return fxStart();
+    if(document.hidden){fx.raf=requestAnimationFrame(fxFrame);return;}
+    var c=fxCanvas(),r=Math.min(2,root.devicePixelRatio||1),W=map.getCanvas().clientWidth,H=map.getCanvas().clientHeight;
+    if(c.width!==Math.round(W*r)||c.height!==Math.round(H*r)){c.width=Math.round(W*r);c.height=Math.round(H*r);}
+    var g=c.getContext('2d'),t=still?0:now/1000,bearing=map.getBearing(),dark=document.documentElement.classList.contains('dark'),mobile=W<=600;
+    g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,H);g.lineCap='round';
+    var windCol=dark?'#dafaff':'#116e96',halo=dark?'rgba(16,48,76,.55)':'rgba(255,255,255,.75)';
+    var rainCol=dark?'#a9cdf7':'#0b6fd6',rainFill=dark?'rgba(169,205,247,.22)':'rgba(40,140,245,.3)',snowCol=dark?'#a9cdf7':'#1289db';
+    function fade(p,a,b,peak){return p<a?peak*p/a:p>b?peak*(1-p)/(1-b):peak;}
+    for(var i=0;i<fx.parts.length;i++){
+      var q=fx.parts[i],s=map.project([q.lng,q.lat]);
+      if(s.x<-40||s.y<-40||s.x>W+40||s.y>H+40)continue;
+      if(q.k==='w'){
+        var p=still?.5:(((t+3*q.ph)/q.dur)%1+1)%1,ang=(q.dir-bearing)*Math.PI/180,off=25-50*p;
+        var a=mobile?fade(p,.15,.85,.94):fade(p,.25,.75,.8);
+        g.save();g.translate(s.x,s.y);g.rotate(ang);g.translate(0,off);g.globalAlpha=a;
+        for(var pass=0;pass<2;pass++){
+          g.strokeStyle=pass?windCol:halo;g.lineWidth=pass?(mobile?2:1.6):(mobile?4:3.6);
+          g.beginPath();g.moveTo(0,-24);g.lineTo(0,10);g.moveTo(-3.5,-20.5);g.lineTo(0,-24);g.lineTo(3.5,-20.5);g.stroke();
+        }
+        g.restore();
+      }else{
+        var snow=q.k==='snow',dur=snow?3.3:1.5;
+        var tilt=q.tw?q.tw.amp*Math.sin((q.tw.dir-bearing)*Math.PI/180):q.tilt;
+        for(var j=0;j<3;j++){
+          var pj=still?.5:((t/dur+q.ph+j/3)%1+1)%1;
+          g.save();g.translate(s.x+CLUSTER[j][0],s.y+CLUSTER[j][1]);
+          if(snow){
+            g.translate(-4+8*Math.sin(Math.PI*pj),-24+48*pj);g.rotate((-35+80*pj)*Math.PI/180);
+            g.globalAlpha=fade(pj,.18,.82,.85);g.scale(.55,.55);g.translate(-12,-12);
+            g.strokeStyle=snowCol;g.lineWidth=2.2;g.lineJoin='round';g.stroke(FLAKE);
+          }else{
+            g.rotate(tilt*Math.PI/180);g.translate(0,-28+56*pj);
+            g.globalAlpha=fade(pj,.2,.75,dark?.7:.9);g.scale(.45,.45);g.translate(-12,-12);
+            g.fillStyle=rainFill;g.fill(DROP);g.strokeStyle=rainCol;g.lineWidth=dark?1.5:1.8;g.lineJoin='miter';g.stroke(DROP);
+          }
+          g.restore();
         }
       }
-      if(!cell?.kind)continue;
-      var group=markerAt('p'+key,cell.point);
-      if(cell.kind==='rain'){
-        w=windAt(cell.d,cell.index,cell.point.lng,cell.point.lat);
-        group.style.setProperty('--rain-angle',w?'calc('+(-Math.min(32,w.speed*2))+'deg * sin('+w.towards+'deg - var(--weather-bearing,0deg)))':'20deg');
-      }
-      if(group.firstChild?.className===cell.kind)continue;
-      group.replaceChildren();
-      for(var j=0;j<3;j++){
-        var drop=document.createElement('span');
-        drop.className=cell.kind;
-        drop.style.animationDelay=-(phase+j/3)*(cell.kind==='snow'?3.3:1.5)+'s';
-        group.append(drop);
-      }
     }
-    windMarkers.forEach(function(m,key){if(!next.has(key))m.remove();});
-    windMarkers=next;
+    if(!still)fx.raf=requestAnimationFrame(fxFrame);
   }
   var placesDirty=false,markerTime;
   function settlePlaceLabels(){
@@ -722,6 +756,13 @@
       loadRiskEvidence();
     }
     map.on('moveend',updateView);map.on('resize',updateView);
+    // Start fetching wider forecasts while the map is still moving, not only after it stops.
+    var moveSync=0;
+    map.on('move',function(){
+      if(!active)return;
+      if(fx.parts.length&&!fx.raf)fx.raf=requestAnimationFrame(fxFrame);
+      if(Date.now()-moveSync>400){moveSync=Date.now();syncAnimationGrid();}
+    });
     map.on('style.load',function(){if(active)render();});
     map.on('click',function(e){
       if(!active||e.originalEvent&&e.originalEvent.target.closest('.weather-risk-label,.weather-place-label,.weather-warning-label'))return;
