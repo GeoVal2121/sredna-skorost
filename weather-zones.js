@@ -415,7 +415,8 @@
         if(!d.grid||Object.keys(grid).some(k=>grid[k]!==d.grid[k])||
           !validForecast(d))throw Error();
         wideData=d;wideKey=key;
-        drawWind(data?data.times.indexOf(markerTime/1000):-1);
+        // Redrawing the field mid-pan stalls the gesture; moveend draws it straight away.
+        if(!map.isMoving())drawWind(data?data.times.indexOf(markerTime/1000):-1);
       }).catch(function(){if(wideTask===task)wideRetry.set(key,Date.now()+60000);})
       .finally(function(){clearTimeout(timeout);if(wideTask===task)wideTask=null;});
   }
@@ -729,13 +730,15 @@
     if(active&&data)status(h>=0?'Open-Meteo · ICON-EU за общия слой (~25 км). Рисковете се проверяват отделно в 3 вътрешни точки с ICON-EU и GFS. Оцветяването на общината не е точната граница на явлението. Липсата на зона не изключва локална мъгла или поледица.':'Няма данни за зоните за този час.',h<0);
   }
   function status(message,failed){document.getElementById('weatherZoneStatus').textContent=message+(municipalityFailed?' Общинските граници са недостъпни; рисковите зони не се показват.':'')+(evidenceBusy?' Проверка на местните рискове…':'')+(evidenceFailed?' Част от местните проверки са недостъпни; липсата на зона не означава безопасни условия.':'');api.failed=failed||municipalityFailed||evidenceFailed;if(api.onstatus)api.onstatus();}
+  var zoomStyle=[];
   function syncForecastZoom(){
     var zoom=map.getZoom(),threshold=api.streetZoom;
     var wasStreet=!!api.streetView;
     api.streetView=active && zoom >= threshold-(wasStreet ? .2 : 0);
-    var size=Math.max(22,Math.min(42,22+(zoom-10)*10/3));
-    document.body.style.setProperty('--forecast-icon-size',size+'px');
-    document.body.style.setProperty('--place-opacity',Math.max(0,Math.min(1,(threshold-zoom)/.6)));
+    // Rounded, so pinch zoom does not restyle the whole page on every frame.
+    var size=Math.round(Math.max(22,Math.min(42,22+(zoom-10)*10/3)))+'px',fade=String(Math.round(Math.max(0,Math.min(1,(threshold-zoom)/.6))*10)/10);
+    if(size!==zoomStyle[0])document.body.style.setProperty('--forecast-icon-size',zoomStyle[0]=size);
+    if(fade!==zoomStyle[1])document.body.style.setProperty('--place-opacity',zoomStyle[1]=fade);
     if(wasStreet!==api.streetView){
       document.body.classList.toggle('street-view',api.streetView);
       zoneMarkers();

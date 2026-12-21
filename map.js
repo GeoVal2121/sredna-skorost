@@ -334,10 +334,15 @@
     try {
       map = new maplibregl.Map({
         container: "map", style: styleUrl(App.isDark()),
-        center: [25.4, 42.7], zoom: 6.2, attributionControl: false, maxPitch: drivingPitch
+        center: [25.4, 42.7], zoom: 6.2, attributionControl: false, maxPitch: drivingPitch,
+        // Phones with 3x screens would otherwise draw 2.25x more pixels on every frame of a pan.
+        pixelRatio: Math.min(window.devicePixelRatio || 1, 2)
       });
     } catch (e) { App.toast("Картата не се поддържа от този браузър."); return; }
     if (window.ResizeObserver) new ResizeObserver(function () { map.resize(); }).observe($("map"));
+    // Frosted panels re-blur the map under them on every frame; drop the blur while it moves.
+    map.on("movestart", function () { document.body.classList.add("map-moving"); });
+    map.on("moveend", function () { document.body.classList.remove("map-moving"); });
     map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), "top-right");
     // The existing compass also switches the view; following must respect this selection.
     var compass = map.getContainer().querySelector(".maplibregl-ctrl-compass");
