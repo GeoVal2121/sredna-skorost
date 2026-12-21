@@ -56,7 +56,7 @@ async function checkLayout(page,dark,wind) {
   });
   assert.deepEqual(glass[0],glass[1],'Both weather bars use the same glass');
   assert.match(glass[0][0],/linear-gradient/);
-  assert.match(glass[0][1],/blur\(4px\)/);
+  assert.match(glass[0][1],/blur\(2px\)/);
   const panel = await box('#weatherPanel'), start = await box('#go');
   assert(panel && start && panel.y > 422 && panel.y+panel.height <= start.y && start.y-panel.y-panel.height < 50,
     'Weather panel must be immediately above Start');
