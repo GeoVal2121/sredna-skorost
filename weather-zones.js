@@ -41,8 +41,9 @@
   }
   function snowy(code,amount){return amount>=.1||[71,73,75,77,85,86].includes(code);}
   function precipitationKind(data,h,lon,lat,v){
-    if(!(v[2]>=.1||v[3]>=.1))return null;
     var code=nearestCell(data,lon,lat)[6]?.[h];
+    // Light snow below 0.1 still has a snow weather code, and the forecast card shows it as snow.
+    if(!(v[2]>=.1||v[3]>=.1))return (v[2]>0||v[3]>0)&&snowy(code,0)?'snow':null;
     // At a dry grid corner use the strongest contributing wet sample, not a default rain symbol.
     if(data.model==='met_no'&&code==null){
       var g=data.grid,x=(lon-g.west)/g.step,y=(lat-g.south)/(g.stepY||g.step);
