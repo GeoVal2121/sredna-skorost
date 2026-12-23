@@ -34,6 +34,8 @@ test('429 fallback covers the entire animation grid and respects snow codes with
         assert.equal(precipitationKind(d,0,x,y,sample(d,0,x,y)),'snow');
         assert.equal(precipitationKind(d,1,x,y,sample(d,1,x,y)),'rain');
         assert.equal(precipitationKind(d,0,x,y,[0,80,0,null]),null);
+        assert.equal(precipitationKind(d,0,x,y,[-17,80,.04,.03]),'snow','Light snow under 0.1 matches the snowflake in the forecast card');
+        assert.equal(precipitationKind(d,1,x,y,[0,80,.04,null]),null);
       }
   }finally{global.fetch=original;}
 });
