@@ -110,7 +110,8 @@ test('thermometer and regional phenomena preserve model categories',()=>{
  const d={model:'icon_eu',grid:{west:22,south:41,cols:2,rows:2,step:1},cells:Array.from({length:4},()=>[[-8],[100],[0],[0],[0],[0],[45],[800],[98]])};
  assert.deepEqual(conditions(d,0,22.5,41.5).map(c=>c.kind),['fog']);
  d.cells.forEach(c=>c[6][0]=66);assert.deepEqual(conditions(d,0,22.5,41.5).map(c=>c.kind),['ice']);
- d.cells.forEach(c=>c[6][0]=73);assert.deepEqual(conditions(d,0,22.5,41.5).map(c=>c.kind),['snow']);
+ d.cells.forEach(c=>c[6][0]=73);assert.deepEqual(conditions(d,0,22.5,41.5).map(c=>c.kind),[],'No snow without any precipitation, as on the map');
+ d.cells.forEach(c=>c[2][0]=.04);assert.deepEqual(conditions(d,0,22.5,41.5).map(c=>c.kind),['snow']);
  assert.deepEqual(conditions(d,0,10,10),[]);
 });
 

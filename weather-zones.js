@@ -62,7 +62,8 @@
     var fog=(data.model==='icon_eu'||data.model==='best_match')&&fogSignal(code,cell[7]&&cell[7][h],cell[8]&&cell[8][h]);
     if([56,57,66,67].includes(code)||(code===48&&fog&&Number.isFinite(cell[0][h])&&cell[0][h]<=0))result.push({kind:'ice',icon:'ice',text:'Риск от заледяване'});
     if(fog)result.push({kind:'fog',icon:'mist',text:'Възможна мъгла'});
-    if(snowy(code,v[3]))result.push({kind:'snow',icon:'snowflake',text:'Сняг'});
+    // A snow code with no precipitation at all draws no snowflakes on the map, so the card does not claim snow either.
+    if((v[2]>0||v[3]>0)&&snowy(code,v[3]))result.push({kind:'snow',icon:'snowflake',text:'Сняг'});
     else if(v[2]>=.1&&!result.some(function(c){return c.kind==='ice';}))result.push({kind:'rain',icon:'cloud-rain',text:'Дъжд'});
     var w=windAt(data,h,lon,lat);if(w&&w.speed>=10)result.push({kind:'wind',icon:'wind',text:Math.round(w.speed)+' км/ч',towards:w.towards});
     return result;
@@ -97,7 +98,8 @@
       if(station.precip==='snow')return {kind:'snow',icon:'snowflake',text:'Сняг'};
       return {kind:'rain',icon:'cloud-rain',text:'Валеж'};
     }
-    if(wet===true)return signals.find(function(c){return c.kind==='snow'||c.kind==='ice';})||{kind:'rain',icon:'cloud-rain',text:'Валеж'};
+    // Radar confirms precipitation here, so a snow code alone is enough for snow.
+    if(wet===true)return signals.find(function(c){return c.kind==='snow'||c.kind==='ice';})||(snowy(nearestCell(d,point[0],point[1])[6]?.[h],0)?{kind:'snow',icon:'snowflake',text:'Сняг'}:{kind:'rain',icon:'cloud-rain',text:'Валеж'});
     if(station?.fog)return {kind:'fog',icon:'mist',text:'Възможна мъгла'};
     var cloud=station?.cloud;
     var sky=cloud===0?0:cloud===1?50:cloud===2?100:v?.[1];
@@ -474,6 +476,9 @@
     }
     windMarkers.forEach(function(m){m.remove();});windMarkers=new Map();
     fx.parts=parts;fxStart();
+    // Particle counts by kind, for checks that cannot see into the canvas.
+    var count={w:0,rain:0,snow:0};parts.forEach(function(q){count[q.k]++;});
+    var c=fxCanvas();c.dataset.w=count.w;c.dataset.rain=count.rain;c.dataset.snow=count.snow;
   }
   // All rain, snow and wind particles share one canvas above the map. It follows the map every frame,
   // which costs far less on phones than hundreds of animated markers.

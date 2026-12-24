@@ -142,11 +142,9 @@ async function scenario(browser,base,upgrade) {
           if(f.ids.length!==200||!f.codes.get(f.ids[199]).has('PL1213'))throw Error('Large warning feed lost areas');
         });
         await page.setViewportSize({width:360,height:640});
-        await page.waitForFunction(()=>Array.from(document.querySelectorAll('.weather-wind-arrow i')).some(el=>{
-          const a=el.getAnimations()[0],box=el.getBoundingClientRect();
-          return a?.playState==='running' && a.currentTime>0 && el.style.animationDuration==='3.67s' &&
-            box.top>180 && box.bottom<innerHeight-160;
-        }),null,{timeout:5000});
+        // Particles are drawn on one canvas; its data attributes count them by kind.
+        const fx=()=>page.evaluate(()=>(()=>{const c=document.querySelector('canvas.weather-fx'),n=k=>Number(c?.dataset[k]||0);return {w:n('w'),rain:n('rain'),snow:n('snow')};})());
+        await page.waitForFunction(()=>(()=>{const c=document.querySelector('canvas.weather-fx'),n=k=>Number(c?.dataset[k]||0);return {w:n('w'),rain:n('rain'),snow:n('snow')};})().w>0,null,{timeout:5000});
         await page.locator('#themeToggle').click();
         const toggle=page.locator('#weatherToggle'), menu=page.locator('#weatherMenu');
         for (const layer of ['temperature','precip','wind','cloud','risk','overview']) {
@@ -174,7 +172,7 @@ async function scenario(browser,base,upgrade) {
           ]),[1,.36,['overview','risk'].includes(layer)?.23:0],layer+' mobile contrast');
           assert(await page.locator('#streetForecast button').isVisible(),layer+' local forecast');
           if(layer==='overview'){
-            assert(await page.locator('.weather-wind-arrow i').count()>=9,'Mobile wind coverage');
+            assert((await fx()).w>=9,'Mobile wind coverage');
             const warnings=page.locator('#streetWarnings .street-warning');
             await page.evaluate(()=>{
               const original=SSWeatherZones.drivingRisks, gps=SSApp.weatherPosition;
@@ -206,23 +204,22 @@ async function scenario(browser,base,upgrade) {
             await warnings.waitFor({state:'detached',timeout:3000});
             await page.evaluate(()=>window.restoreWeather());
           }
-          for(const [selector,expected] of [['i',layer!=='precip'],['.snow',layer!=='wind']]){
-            const running=await page.locator('.weather-wind-arrow '+selector).evaluateAll(nodes=>nodes.some(n=>n.getAnimations().some(a=>a.playState==='running')));
-            assert.equal(running,expected,layer+' '+selector);
-          }
+          const counts=await fx();
+          assert.equal(counts.w>0,layer!=='precip',layer+' wind');
+          assert.equal(counts.snow>0,layer!=='wind',layer+' snow');
         }
         await toggle.click();assert(await menu.isHidden());
         assert(await page.locator('#weatherPanel').isHidden());
         assert(await page.locator('#streetWeather').isHidden());
         assert.equal(await toggle.getAttribute('aria-pressed'),'false');
-        assert.equal(await page.locator('.weather-wind-arrow').count(),0);
+        assert.deepEqual(await fx(),{w:0,rain:0,snow:0});
         await toggle.click();assert(await menu.isVisible());
         assert.equal(await menu.locator('[aria-checked=true]').getAttribute('data-layer'),'overview');
         assert.equal(await page.locator('#weatherHour').inputValue(),'0');
         await page.keyboard.press('Escape');
         assert(await page.locator('#weatherPanel').isHidden());
         await toggle.click();
-        await page.locator('.weather-wind-arrow .snow').first().waitFor({timeout:5000});
+        await page.waitForFunction(()=>(()=>{const c=document.querySelector('canvas.weather-fx'),n=k=>Number(c?.dataset[k]||0);return {w:n('w'),rain:n('rain'),snow:n('snow')};})().snow>0,null,{timeout:5000});
         await page.mouse.click(130,330);
         await page.getByText('Прогноза за точката',{exact:false}).waitFor({timeout:5000});
         const pointDialog=page.locator('#weatherZone');
@@ -232,9 +229,9 @@ async function scenario(browser,base,upgrade) {
         assert(await pointDialog.isVisible());
         await page.mouse.click(10,12);
         assert(await pointDialog.isHidden());
-        const particles=await page.evaluateHandle(()=>Array.from(document.querySelectorAll('.weather-wind-arrow i,.weather-wind-arrow span'),e=>e.getAnimations()[0]));
         await page.locator('#weatherPlay').click();
-        assert(await particles.evaluate(list=>list.length>0&&list.every(a=>a?.effect.target.isConnected&&a.playState==='running')),'Playback must preserve ongoing animations');
+        const playing=await fx();
+        assert(playing.w+playing.rain+playing.snow>0,'Playback must keep the particles');
         assert.equal(await page.locator('#weatherHour').inputValue(),'1');
         assert(await menu.isVisible());
         for(const layer of ['temperature','precip','wind','cloud','risk','overview']){
@@ -250,11 +247,8 @@ async function scenario(browser,base,upgrade) {
         for(const [hour,kind] of [[0,'snow'],[46,'rain'],[47,null]]){
           await page.locator('#weatherHour').evaluate((s,h)=>{s.value=h;s.dispatchEvent(new Event('input'));},hour);
           await page.waitForFunction(k=>{
-            const drops=[...document.querySelectorAll('.weather-wind-arrow span')];
-            return k?drops.length>=36&&drops.every(d=>d.className===k&&d.getAnimations()[0]?.playState==='running')
-              &&parseFloat(getComputedStyle(drops[0]).width)<=(k==='rain'?2:10)
-              &&(k!=='rain'||getComputedStyle(drops[0]).rotate!=='none')
-              &&new Set(drops.slice(0,3).map(d=>getComputedStyle(d).animationDelay)).size===3:!drops.length;
+            const c=(()=>{const c=document.querySelector('canvas.weather-fx'),n=k=>Number(c?.dataset[k]||0);return {w:n('w'),rain:n('rain'),snow:n('snow')};})(),other=k==='rain'?'snow':'rain';
+            return k?c[k]>=12&&c[other]===0:c.rain+c.snow===0;
           },kind,{timeout:5000});
         }
         await page.locator('#weatherNow').click();
@@ -265,7 +259,7 @@ async function scenario(browser,base,upgrade) {
             if(!s||s.getCanvas().width!==240)return false;
             const [nw,ne,se]=s.coordinates;
             return nw[0]<=b.getWest()&&ne[0]>=b.getEast()&&nw[1]>=b.getNorth()&&se[1]<=b.getSouth()
-              &&document.querySelectorAll('.weather-wind-arrow i').length>=4;
+              &&(()=>{const c=document.querySelector('canvas.weather-fx'),n=k=>Number(c?.dataset[k]||0);return {w:n('w'),rain:n('rain'),snow:n('snow')};})().w>=4;
           },null,{timeout:10000});
           // Read the rendered map, not the forecast texture waiting to be uploaded.
           const frame=()=>page.evaluate(()=>new Promise(resolve=>{
@@ -294,7 +288,7 @@ async function scenario(browser,base,upgrade) {
         console.log('PASS European animated weather fields and mobile contrast');
         await page.locator('#weatherClose').click();
         assert(await page.locator('#weatherPanel').isHidden());
-        assert.equal(await page.locator('.weather-wind-arrow').count(),0);
+        assert.deepEqual(await fx(),{w:0,rain:0,snow:0});
         console.log('PASS six weather layers, play, pause, now and close');
       }
       assert.deepEqual(errors,[]);
