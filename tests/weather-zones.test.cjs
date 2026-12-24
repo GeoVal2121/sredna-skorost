@@ -249,3 +249,14 @@ test('Minsk regional response remains valid across the hour boundary',async()=>{
     assert.equal(r.status,200);assert.equal((await r.json()).model,'best_match');assert.equal(calls,1);
   }finally{Date.now=originalNow;global.fetch=originalFetch;}
 });
+
+test('one snowy point of the emergency grid does not paint a whole region',()=>{
+  const {animationGrid,coarseGrid,dropSparsePrecipitation,precipitationKind,sample}=require('../weather-zones.js');
+  const make=key=>({model:'met_no',grid:coarseGrid(animationGrid(key)),cells:Array.from({length:16},()=>[[0],[50],[1],[null],[0],[0],[71],[null],[80]])});
+  const wide=make('3,2,0'),near=make('0,33,8');
+  assert.equal(precipitationKind(wide,0,12.5,41.9,sample(wide,0,12.5,41.9)),'snow');
+  assert.equal(dropSparsePrecipitation(wide),true);
+  const rome=sample(wide,0,12.5,41.9);
+  assert.equal(precipitationKind(wide,0,12.5,41.9,rome),null);assert.equal(rome[0],0);assert.equal(rome[1],50);
+  assert.equal(dropSparsePrecipitation(near),false);assert.equal(near.cells[0][2][0],1);
+});

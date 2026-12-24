@@ -280,6 +280,35 @@ async function scenario(browser,base,upgrade) {
             }else assert(before!==await frame(),'Forecast must change '+layer+' '+center);
           }
         }
+        // Open-Meteo limit reached: a small pan must keep the last full field; a far jump must not invent precipitation.
+        await menu.locator('[data-layer="overview"]').click();
+        await page.locator('#weatherNow').click();
+        const emergency=async r=>{
+          const url=new URL(r.request().url()),key=url.searchParams.get('view');
+          if(!key)return r.fulfill({status:502,body:'Fixture: limit reached'});
+          const {animationGrid,coarseGrid}=require('../weather-zones.js');
+          const start=Math.floor(Date.now()/3600000)*3600,times=Array.from({length:51},(_,i)=>start+i*3600);
+          const cell=()=>[0,50,1,null,10,10,71,null,80].map(v=>times.map(()=>v));
+          return r.fulfill({json:{model:'met_no',grid:coarseGrid(animationGrid(key)),times,cells:Array.from({length:16},cell),generated:Date.now(),windComponents:'towards-east-north-kmh'}});
+        };
+        const wideJump=async center=>{
+          const seen=page.waitForResponse(r=>r.url().includes('view='),{timeout:30000});
+          await page.evaluate(center=>testMap.jumpTo({center,zoom:4}),center);
+          await (await seen).finished();await page.waitForTimeout(1500);
+        };
+        const corners=()=>page.evaluate(()=>JSON.stringify(testMap.getSource('weather-zones').coordinates));
+        await wideJump([14,48]);
+        const fullField=await corners(),wet=await fx();
+        assert(wet.rain+wet.snow>0,'Full grid shows precipitation');
+        await page.route('**/.netlify/functions/weather-zones?*',emergency);
+        await wideJump([22,48]);
+        assert.equal(await corners(),fullField,'A small pan keeps the last full field');
+        const kept=await fx();assert(kept.rain+kept.snow>0,'A small pan keeps precipitation');
+        await wideJump([66,62]);
+        const far=await fx();
+        assert(far.w>0,'Emergency wind stays');assert.equal(far.rain+far.snow,0,'Emergency grid draws no precipitation');
+        await page.unroute('**/.netlify/functions/weather-zones?*',emergency);
+        console.log('PASS weather field through pans and the Open-Meteo limit');
         await page.setViewportSize({width:1100,height:800});
         await page.waitForFunction(()=>testMap.getPaintProperty('weather-zones','raster-opacity')===.72);
         await page.setViewportSize({width:740,height:360});

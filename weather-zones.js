@@ -164,6 +164,12 @@
   api.coarseGrid=function(g){
     return {west:g.west,south:g.south,step:g.step*(g.cols-1)/3,stepY:g.step*(g.rows-1)/3,cols:4,rows:4};
   };
+  // The emergency grid has 16 points. Over a wide view one snowy point would paint a whole region, so its precipitation is unknown there.
+  api.dropSparsePrecipitation=function(d){
+    if(d.model!=='met_no'||d.grid.step<=3)return false;
+    d.cells.forEach(function(c){[2,3,6].forEach(function(f){c[f]=c[f].map(function(){return null;});});});
+    return true;
+  };
   // Shared fixed grids for animation only. Never use overview samples for local alerts.
   api.animationGrid=function(key){
     var match=/^([0-5]),(0|[1-9]\d?),(0|[1-9]\d?)$/.exec(key);
@@ -332,7 +338,8 @@
     return Math.min(canvas.clientWidth,canvas.clientHeight)<=600;
   }
   function drawField(localHour,wideHour){
-    var wide=wideHour>=0&&wideKey===requestedView;
+    // Keep the previous wide field after a pan until the next one arrives.
+    var wide=wideHour>=0&&!!requestedView&&(wideKey===requestedView||wideCoversCenter());
     var gridData=wide?wideData:data,h=wide?wideHour:localHour;
     var compact=compactMap(),id='weather-zones',source=map.getSource(id),frame=mode+':'+h+':'+localHour+':'+compact;
     if(!active||h<0||mode==='risk'){
@@ -398,6 +405,10 @@
     fieldFrame=frame;fieldSource=source;fieldData=gridData;fieldLocal=data;
   }
   var windMarkers=new Map(),wideData,wideKey='',requestedView='',wideTask,wideRetry=new Map();
+  function wideCoversCenter(){
+    var c=map.getCenter(),g=wideData&&wideData.grid;
+    return !!g&&c.lng>=g.west&&c.lng<=g.west+(g.cols-1)*g.step&&c.lat>=g.south&&c.lat<=g.south+(g.rows-1)*(g.stepY||g.step);
+  }
   function syncAnimationGrid(){
     var b=map.getBounds(),g=data?.grid;
     var covered=g&&b.getWest()>=g.west&&b.getEast()<=g.west+(g.cols-1)*g.step&&
@@ -405,7 +416,7 @@
     var key=requestedView=active&&!covered?api.animationKey(b):'';
     if(wideTask&&wideTask.key!==key){wideTask.controller.abort();wideTask=null;}
     wideRetry.forEach(function(until,k){if(until<=Date.now())wideRetry.delete(k);});
-    if(!key||wideTask||wideRetry.has(key)||(wideKey===key&&Date.now()-wideData.generated<3600000))return;
+    if(!key||wideTask||wideRetry.has(key)||(wideKey===key&&wideData.model!=='met_no'&&Date.now()-wideData.generated<3600000))return;
     var task=wideTask={key:key,controller:new AbortController()};
     var timeout=setTimeout(function(){task.controller.abort();},24000);
     fetch('/.netlify/functions/weather-zones?view='+key,{signal:task.controller.signal})
@@ -417,6 +428,12 @@
         else if(d.model!=='best_match')throw Error();
         if(!d.grid||Object.keys(grid).some(k=>grid[k]!==d.grid[k])||
           !validForecast(d))throw Error();
+        if(d.model==='met_no'){
+          wideRetry.set(key,Date.now()+300000);
+          // A slightly older full grid is better than 16 fresh points.
+          if(wideData&&wideData.model!=='met_no'&&Date.now()-wideData.generated<7200000&&wideCoversCenter())return;
+          if(api.dropSparsePrecipitation(d)&&wideKey!==key)root.SSApp?.toast('Валежите за този изглед временно липсват. Ще се появят, щом прогнозата се обнови.');
+        }
         wideData=d;wideKey=key;
         // Redrawing the field mid-pan stalls the gesture; moveend draws it straight away.
         if(!map.isMoving())drawWind(data?data.times.indexOf(markerTime/1000):-1);
@@ -753,7 +770,7 @@
   }
   api.mount=function(m){map=m;
     $('weatherZone')?.addEventListener('click',function(e){if(e.target===this)this.close();});
-    setInterval(syncRadar,5000);
+    setInterval(function(){syncRadar();if(active&&!document.hidden&&!map.isMoving())syncAnimationGrid();},5000);
     function syncBearing(){document.body.style.setProperty('--weather-bearing',map.getBearing()+'deg');}
     syncBearing();map.on('rotate',syncBearing);map.on('zoom',syncForecastZoom);
     map.on('idle',function(){if(placesDirty)zoneMarkers(markerTime);else settlePlaceLabels();});
@@ -765,12 +782,8 @@
       loadRiskEvidence();
     }
     map.on('moveend',updateView);map.on('resize',updateView);
-    // Start fetching wider forecasts while the map is still moving, not only after it stops.
-    var moveSync=0;
     map.on('move',function(){
-      if(!active)return;
-      if(fx.parts.length&&!fx.raf)fx.raf=requestAnimationFrame(fxFrame);
-      if(Date.now()-moveSync>400){moveSync=Date.now();syncAnimationGrid();}
+      if(active&&fx.parts.length&&!fx.raf)fx.raf=requestAnimationFrame(fxFrame);
     });
     map.on('style.load',function(){if(active)render();});
     map.on('click',function(e){
