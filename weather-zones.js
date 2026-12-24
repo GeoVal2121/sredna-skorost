@@ -425,7 +425,7 @@
         if(wideTask!==task)return;
         var grid=api.animationGrid(key);
         if(d.model==='met_no')grid=api.coarseGrid(grid);
-        else if(d.model!=='best_match')throw Error();
+        else if(d.model!=='best_match'&&d.model!=='ecmwf_ifs')throw Error();
         if(!d.grid||Object.keys(grid).some(k=>grid[k]!==d.grid[k])||
           !validForecast(d))throw Error();
         if(d.model==='met_no'){

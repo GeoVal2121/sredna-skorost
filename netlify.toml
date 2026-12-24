@@ -1,3 +1,6 @@
 [functions."weather-radar"]
   node_bundler = "esbuild"
   external_node_modules = ["geotiff", "proj4"]
+[functions."weather-zones"]
+  node_bundler = "esbuild"
+  external_node_modules = ["@openmeteo/file-reader", "@openmeteo/file-format-wasm"]

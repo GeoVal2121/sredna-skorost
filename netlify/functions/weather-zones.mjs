@@ -1,13 +1,14 @@
 import zones from '../../weather-zones.js';
 import {localForecast,gridForecast} from '../lib/met-forecast.mjs';
+import {ecmwfGrid} from '../lib/ecmwf-files.mjs';
 // Fixed regional grid: no route, device location, API key or arbitrary proxy URL.
 const bulgaria = {west:22, south:41.1, step:0.3, cols:24, rows:12};
 const fields = ['temperature_2m','cloud_cover','precipitation','snowfall','wind_speed_10m','wind_direction_10m','weather_code','visibility','relative_humidity_2m'];
 const regions = new Map();
 let limitedUntil=0;
 // Two attempts share a deadline shorter than the client's 25-second timeout.
-async function fetchForecast(url) {
-  const deadline=Date.now()+17000;
+async function fetchForecast(url,budget=17000) {
+  const deadline=Date.now()+budget;
   for(let attempt=0;;attempt++){
     let delay=250, retryable=true;
     try {
@@ -69,15 +70,24 @@ export default async function handler(request) {
   const model = grid === bulgaria ? 'icon_eu' : 'best_match';
   try {
     if (!entry.cached || Date.now()-entry.cached.generated>3600000) {
-      if((view||area!==null) && limitedUntil>Date.now())throw Error('Open-Meteo cooldown');
+      if(area!==null && limitedUntil>Date.now())throw Error('Open-Meteo cooldown');
       if(!entry.pending)entry.pending=(async()=>{
+      // Wide views read the open files first: they have no call limit. The API stays as the second choice.
+      if(view){
+        let timer;
+        try{
+          return await Promise.race([ecmwfGrid(grid),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('ECMWF files are slow')),11000);})]);
+        }catch(error){console.warn('ECMWF files failed:',key,error.message);}
+        finally{clearTimeout(timer);}
+        if(limitedUntil>Date.now())throw Error('Open-Meteo cooldown');
+      }
       const points=Array.from({length:grid.cols*grid.rows},(_,i)=>[
         (grid.south+Math.floor(i/grid.cols)*grid.step).toFixed(2),
         (grid.west+i%grid.cols*grid.step).toFixed(2)]);
       const url=new URL('https://api.open-meteo.com/v1/forecast');
       url.search=new URLSearchParams({latitude:points.map(p=>p[0]).join(','),longitude:points.map(p=>p[1]).join(','),hourly:fields.join(','),models:model,forecast_hours:'60',past_hours:'3',timezone:'GMT',timeformat:'unixtime',wind_speed_unit:'kmh'});
       const requestedHour=Math.floor(Date.now()/3600000)*3600;
-      const results=await fetchForecast(url);
+      const results=await fetchForecast(url,view?8000:17000);
       if(!Array.isArray(results)||results.length!==points.length)throw new Error('Incomplete grid');
       const times=results[0].hourly?.time;
       if (!Array.isArray(times) || times.length!==63 || times.some((t,i)=>!Number.isInteger(t)||i&&t-times[i-1]!==3600) || (times[3]!==requestedHour && Math.abs(times[3]*1000-Date.now())>3600000)) throw new Error('Invalid times');
