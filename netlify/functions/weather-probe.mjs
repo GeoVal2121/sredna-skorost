@@ -1,17 +1,15 @@
 // Temporary: timing of the open files from a deploy preview. Remove before merging.
+import zones from '../../weather-zones.js';
+import {ecmwfGrid} from '../lib/ecmwf-files.mjs';
 export default async function(request){
-  if(process.env.CONTEXT==='production'||new URL(request.url).hostname==='sredna-skorost.netlify.app')return new Response(null,{status:404});
-  const started=Date.now(),log=[],mark=(...a)=>log.push([Date.now()-started,...a].join(' '));
-  mark('region',process.env.AWS_REGION,'memory',process.env.AWS_LAMBDA_FUNCTION_MEMORY_SIZE,'node',process.version);
-  const work=(async()=>{
-    const {OmFileReader,OmHttpBackend,OmDataType}=await import('@openmeteo/file-reader');mark('module');
-    const n=Math.min(285,Number(new URL(request.url).searchParams.get('n'))||20),hour=Math.floor(Date.now()/3600000),chunk=Math.floor(hour/504);
-    const r=await OmFileReader.create(new OmHttpBackend({url:'https://openmeteo.s3.amazonaws.com/data/ecmwf_ifs/temperature_2m/chunk_'+chunk+'.om',eTagValidation:true,retries:1,timeoutMs:6000}));
-    const dims=r.getDimensions();mark('open',dims,'chunks',r.getChunkDimensions(),'type',r.dataType());
-    let done=0;
-    await Promise.all(Array.from({length:n},(_,i)=>r.read({type:OmDataType.FloatArray,prefetch:false,ranges:[...(dims.length===3?[{start:0,end:1}]:[]),{start:1500000+i*2000,end:1500001+i*2000},{start:hour%504,end:hour%504+3}]}).then(d=>{done++;if(i<3)mark('value',Array.from(d,v=>v.toFixed(1)));})));
-    mark('read',done);
-  })().catch(e=>mark('ERROR',e.name,e.message,String(e.stack).split('\n').slice(1,4).join('|')));
-  await Promise.race([work,new Promise(r=>setTimeout(()=>{mark('stopped at 8 s');r();},8000))]);
-  return Response.json({log},{headers:{'Cache-Control':'no-store'}});
+  const url=new URL(request.url),q=url.searchParams;
+  if(url.hostname==='sredna-skorost.netlify.app')return new Response(null,{status:404});
+  const started=Date.now(),cpu=process.cpuUsage(),out={};
+  const native=globalThis.fetch;let requests=0;globalThis.fetch=(...a)=>{requests++;return native(...a);};
+  const work=ecmwfGrid(zones.animationGrid(q.get('view')||'3,3,0'),{parallel:Number(q.get('p'))||64}).then(d=>{
+    out.ok=true;out.at_21_41=zones.sample(d,3,21.4,42);out.wet=d.cells.filter(c=>c[2][3]>=.1).length;out.snow=d.cells.filter(c=>c[6][3]>=71).length;
+  },e=>{out.error=e.message;});
+  await Promise.race([work,new Promise(r=>setTimeout(()=>{out.stopped=true;r();},(Number(q.get('s'))||9)*1000))]);
+  globalThis.fetch=native;const c=process.cpuUsage(cpu);
+  return Response.json({ms:Date.now()-started,cpuMs:Math.round((c.user+c.system)/1000),requests,...out},{headers:{'Cache-Control':'no-store'}});
 }

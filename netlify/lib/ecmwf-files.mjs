@@ -2,7 +2,7 @@
 // https://github.com/open-meteo/open-data (CC BY 4.0)
 import {OmFileReader,OmHttpBackend,OmDataType} from '@openmeteo/file-reader';
 const source='https://openmeteo.s3.amazonaws.com/data/ecmwf_ifs/';
-const chunkHours=504, hoursBack=3, hoursTotal=63, parallel=96;
+const chunkHours=504, hoursBack=3, hoursTotal=63;
 const variables=['temperature_2m','cloud_cover','precipitation','snowfall_water_equivalent','wind_u_component_10m','wind_v_component_10m'];
 // O1280 reduced Gaussian grid: 2560 rows, 20 points at the poles, four more in each row towards the equator.
 const half=1280, total=4*half*(half+9), dy=180/(2*half+.5);
@@ -35,7 +35,7 @@ function limiter(max){
   };
 }
 const open=url=>OmFileReader.create(new OmHttpBackend({url,eTagValidation:true,retries:2,timeoutMs:6000}));
-export async function ecmwfGrid(grid,{openFile=open,now=Date.now()}={}){
+export async function ecmwfGrid(grid,{openFile=open,now=Date.now(),parallel=64}={}){
   const first=Math.floor(now/3600000)-hoursBack, times=Array.from({length:hoursTotal},(_,i)=>(first+i)*3600);
   const points=Array.from({length:grid.cols*grid.rows},(_,i)=>
     gaussianIndex(grid.south+Math.floor(i/grid.cols)*(grid.stepY||grid.step),grid.west+i%grid.cols*grid.step));
