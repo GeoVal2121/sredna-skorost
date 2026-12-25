@@ -178,7 +178,9 @@
     var x=+match[2]*6*step,y=+match[3]*4*step;
     if(x>=114||y>=57)return null;
     var rows=Math.min(15,Math.ceil(57/step)+1);
-    return {west:Math.min(-36+x,78-18*step),south:Math.min(30+y,87-(rows-1)*step),step:step,cols:19,rows:rows};
+    // Snap the last views to the same lattice, so that every view of a step shares its points.
+    var last=function(size,count){return Math.max(0,Math.ceil(+((size-(count-1)*step)/step).toFixed(6)))*step;};
+    return {west:-36+Math.min(x,last(114,19)),south:30+Math.min(y,last(57,rows)),step:step,cols:19,rows:rows};
   };
   api.animationKey=function(bounds){
     var west=Math.max(-36,bounds.getWest()),east=Math.min(78,bounds.getEast());

@@ -1,6 +1,7 @@
 import zones from '../../weather-zones.js';
 import {localForecast,gridForecast} from '../lib/met-forecast.mjs';
 import {ecmwfGrid} from '../lib/ecmwf-files.mjs';
+import {wideForecast} from '../lib/wide-forecast.mjs';
 // Fixed regional grid: no route, device location, API key or arbitrary proxy URL.
 const bulgaria = {west:22, south:41.1, step:0.3, cols:24, rows:12};
 const fields = ['temperature_2m','cloud_cover','precipitation','snowfall','wind_speed_10m','wind_direction_10m','weather_code','visibility','relative_humidity_2m'];
@@ -72,8 +73,12 @@ export default async function handler(request) {
     if (!entry.cached || Date.now()-entry.cached.generated>3600000) {
       if(area!==null && limitedUntil>Date.now())throw Error('Open-Meteo cooldown');
       if(!entry.pending)entry.pending=(async()=>{
-      // Wide views read the open files first: they have no call limit. The API stays as the second choice.
+      // Wide views come prepared; closer ones read the open files, which have no call limit. The API is the last choice.
       if(view){
+        try{
+          const ready=await wideForecast(grid);
+          if(ready)return ready;
+        }catch(error){console.warn('Prepared forecast failed:',key,error.message);}
         const signal=AbortSignal.timeout(7500);
         try{
           return await ecmwfGrid(grid,async(name,first)=>{
