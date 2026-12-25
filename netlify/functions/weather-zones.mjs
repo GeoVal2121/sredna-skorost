@@ -74,11 +74,14 @@ export default async function handler(request) {
       if(!entry.pending)entry.pending=(async()=>{
       // Wide views read the open files first: they have no call limit. The API stays as the second choice.
       if(view){
-        let timer;
+        const signal=AbortSignal.timeout(7500);
         try{
-          return await Promise.race([ecmwfGrid(grid),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('ECMWF files are slow')),11000);})]);
+          return await ecmwfGrid(grid,async(name,first)=>{
+            const part=await fetch(new URL('/.netlify/functions/weather-grid-part?'+new URLSearchParams({view:query.slice(6),name,first}),request.url),{signal});
+            if(!part.ok)throw Error(name+' '+part.status);
+            return part.json();
+          });
         }catch(error){console.warn('ECMWF files failed:',key,error.message);}
-        finally{clearTimeout(timer);}
         if(limitedUntil>Date.now())throw Error('Open-Meteo cooldown');
       }
       const points=Array.from({length:grid.cols*grid.rows},(_,i)=>[
@@ -87,7 +90,7 @@ export default async function handler(request) {
       const url=new URL('https://api.open-meteo.com/v1/forecast');
       url.search=new URLSearchParams({latitude:points.map(p=>p[0]).join(','),longitude:points.map(p=>p[1]).join(','),hourly:fields.join(','),models:model,forecast_hours:'60',past_hours:'3',timezone:'GMT',timeformat:'unixtime',wind_speed_unit:'kmh'});
       const requestedHour=Math.floor(Date.now()/3600000)*3600;
-      const results=await fetchForecast(url,view?8000:17000);
+      const results=await fetchForecast(url,view?5000:17000);
       if(!Array.isArray(results)||results.length!==points.length)throw new Error('Incomplete grid');
       const times=results[0].hourly?.time;
       if (!Array.isArray(times) || times.length!==63 || times.some((t,i)=>!Number.isInteger(t)||i&&t-times[i-1]!==3600) || (times[3]!==requestedHour && Math.abs(times[3]*1000-Date.now())>3600000)) throw new Error('Invalid times');

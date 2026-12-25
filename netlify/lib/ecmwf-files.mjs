@@ -3,7 +3,7 @@
 import {OmFileReader,OmHttpBackend,OmDataType} from '@openmeteo/file-reader';
 const source='https://openmeteo.s3.amazonaws.com/data/ecmwf_ifs/';
 const chunkHours=504, hoursBack=3, hoursTotal=63;
-const variables=['temperature_2m','cloud_cover','precipitation','snowfall_water_equivalent','wind_u_component_10m','wind_v_component_10m'];
+export const variables=['temperature_2m','cloud_cover','precipitation','snowfall_water_equivalent','wind_u_component_10m','wind_v_component_10m'];
 // O1280 reduced Gaussian grid: 2560 rows, 20 points at the poles, four more in each row towards the equator.
 const half=1280, total=4*half*(half+9), dy=180/(2*half+.5);
 export function gaussianIndex(lat,lon){
@@ -35,32 +35,36 @@ function limiter(max){
   };
 }
 const open=url=>OmFileReader.create(new OmHttpBackend({url,eTagValidation:true,retries:2,timeoutMs:6000}));
-export async function ecmwfGrid(grid,{openFile=open,now=Date.now(),parallel=64}={}){
-  const first=Math.floor(now/3600000)-hoursBack, times=Array.from({length:hoursTotal},(_,i)=>(first+i)*3600);
+// One variable for every point of the grid: a full view needs thousands of small reads, more than one function call can finish.
+export async function ecmwfVariable(name,grid,first,{openFile=open,parallel=48}={}){
   const points=Array.from({length:grid.cols*grid.rows},(_,i)=>
     gaussianIndex(grid.south+Math.floor(i/grid.cols)*(grid.stepY||grid.step),grid.west+i%grid.cols*grid.step));
-  const values=points.map(()=>variables.map(()=>new Array(hoursTotal).fill(null)));
-  const run=limiter(parallel), jobs=[];
+  const values=points.map(()=>new Array(hoursTotal).fill(null)), run=limiter(parallel), jobs=[];
   for(let chunk=Math.floor(first/chunkHours);chunk<=Math.floor((first+hoursTotal-1)/chunkHours);chunk++){
     const from=Math.max(first,chunk*chunkHours), to=Math.min(first+hoursTotal,(chunk+1)*chunkHours);
-    variables.forEach((name,v)=>jobs.push((async()=>{
+    jobs.push((async()=>{
       const reader=await openFile(source+name+'/chunk_'+chunk+'.om');
-      try{
-        const dims=reader.getDimensions(), hours=dims.at(-1), width=dims.at(-2);
-        if(dims.slice(0,-1).reduce((a,b)=>a*b,1)!==total||hours!==chunkHours)throw Error('Unexpected file shape '+dims);
-        await Promise.all(points.map((index,p)=>run(async()=>{
-          const ranges=dims.length===3?[Math.floor(index/width),index%width]:[index];
-          const data=await reader.read({type:OmDataType.FloatArray,prefetch:false,
-            ranges:[...ranges.map(start=>({start,end:start+1})),{start:from-chunk*chunkHours,end:to-chunk*chunkHours}]});
-          data.forEach((value,i)=>{if(Number.isFinite(value))values[p][v][from-first+i]=value;});
-        })));
-      }finally{reader.dispose();}
-    })()));
+      const dims=reader.getDimensions(), hours=dims.at(-1), width=dims.at(-2);
+      if(dims.slice(0,-1).reduce((a,b)=>a*b,1)!==total||hours!==chunkHours)throw Error('Unexpected file shape '+dims);
+      await Promise.all(points.map((index,p)=>run(async()=>{
+        const ranges=dims.length===3?[Math.floor(index/width),index%width]:[index];
+        const data=await reader.read({type:OmDataType.FloatArray,prefetch:false,
+          ranges:[...ranges.map(start=>({start,end:start+1})),{start:from-chunk*chunkHours,end:to-chunk*chunkHours}]});
+        data.forEach((value,i)=>{if(Number.isFinite(value))values[p][from-first+i]=Math.round(value*100)/100;});
+      })));
+      reader.dispose();
+    })());
   }
   await Promise.all(jobs);
+  return values;
+}
+export async function ecmwfGrid(grid,load,now=Date.now()){
+  const first=Math.floor(now/3600000)-hoursBack, times=Array.from({length:hoursTotal},(_,i)=>(first+i)*3600);
+  const loaded=await Promise.all(variables.map(name=>load(name,first))), size=grid.cols*grid.rows;
+  if(loaded.some(v=>!Array.isArray(v)||v.length!==size||v.some(a=>!Array.isArray(a)||a.length!==hoursTotal||a.some(n=>n!==null&&!Number.isFinite(n)))))throw Error('Invalid ECMWF data');
   const round=n=>n===null?null:Math.round(n*100)/100;
-  const cells=values.map(([temperature,cloud,precipitation,snow,u,v])=>[
-    temperature.map(round),cloud.map(round),precipitation.map(round),
+  const cells=Array.from({length:size},(_,p)=>loaded.map(v=>v[p])).map(([temperature,cloud,precipitation,snow,u,v])=>[
+    temperature,cloud,precipitation,
     snow.map(n=>n===null?null:round(n*.7)), // mm of water to cm of snow, as Open-Meteo does
     u.map(n=>n===null?null:round(n*3.6)),v.map(n=>n===null?null:round(n*3.6)),
     precipitation.map((n,i)=>weatherCode(cloud[i],n,snow[i])),

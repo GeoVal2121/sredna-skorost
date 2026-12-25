@@ -19,7 +19,7 @@ test('ECMWF grid index points at the nearest model cell across Europe and the po
   }
 });
 test('ECMWF files keep hours, units and snow apart, also across a file boundary',async()=>{
-  const {ecmwfGrid,gaussianIndex}=await import('../netlify/lib/ecmwf-files.mjs');
+  const {ecmwfGrid,ecmwfVariable,gaussianIndex}=await import('../netlify/lib/ecmwf-files.mjs');
   const grid={west:20,south:40,step:2,cols:2,rows:2}, snowy=gaussianIndex(42,22), opened=new Set();
   const openFile=hole=>async url=>{
     const [,name,chunk]=/ecmwf_ifs\/(\w+)\/chunk_(\d+)\.om$/.exec(url);opened.add(chunk);
@@ -33,12 +33,30 @@ test('ECMWF files keep hours, units and snow apart, also across a file boundary'
   };
   for(const now of [Date.UTC(2026,11,24,1,30),Date.UTC(2026,11,30,12)]){
     opened.clear();
-    const d=await ecmwfGrid(grid,{openFile:openFile(false),now});
+    const d=await ecmwfGrid(grid,(name,first)=>ecmwfVariable(name,grid,first,{openFile:openFile(false)}),now);
     assert.equal(opened.size,now===Date.UTC(2026,11,24,1,30)?2:1);
     assert.equal(d.times.length,63);assert.equal(d.times[3],Math.floor(now/3600000)*3600);assert.equal(d.cells.length,4);
     d.times.forEach((t,h)=>assert.equal(d.cells[0][0][h],t/3600%100));
     assert.deepEqual(d.cells.map(c=>c[3][5]),[0,0,0,.7]);assert.deepEqual(d.cells.map(c=>c[6][5]),[3,3,3,73]);
     assert.equal(d.cells[0][4][5],36);assert.equal(d.cells[0][5][5],-18);assert(d.cells.every(c=>c.length===9));
   }
-  await assert.rejects(ecmwfGrid(grid,{openFile:openFile(true)}),/Incomplete/);
+  await assert.rejects(ecmwfGrid(grid,(name,first)=>ecmwfVariable(name,grid,first,{openFile:openFile(true)})),/Incomplete/);
+});
+test('a wide view is put together from its parts and the part endpoint accepts only known requests',async()=>{
+  const {animationGrid}=require('../weather-zones.js');
+  const zonesHandler=(await import('../netlify/functions/weather-zones.mjs?parts')).default;
+  const partHandler=(await import('../netlify/functions/weather-grid-part.mjs')).default;
+  const first=Math.floor(Date.now()/3600000)-3, part=q=>partHandler(new Request('https://local/x?'+q));
+  for(const q of ['view=9,9,9&name=precipitation&first='+first,'view=3,3,0&name=../x&first='+first,'view=3,3,0&name=precipitation&first=5'])assert.equal((await part(q)).status,400);
+  const original=global.fetch,asked=[];
+  try{
+    global.fetch=async url=>{
+      const u=new URL(url);asked.push(u.searchParams.get('name'));assert.equal(u.origin,'https://local');assert.equal(u.searchParams.get('view'),'3,3,0');
+      return Response.json(Array.from({length:285},()=>new Array(63).fill(1)));
+    };
+    const response=await zonesHandler(new Request('https://local/?view=3,3,0'));
+    assert.equal(response.status,200);
+    const d=await response.json();
+    assert.equal(d.model,'ecmwf_ifs');assert.equal(asked.length,6);assert.equal(new Set(asked).size,6);assert.deepEqual(d.grid,animationGrid('3,3,0'));
+  }finally{global.fetch=original;}
 });
