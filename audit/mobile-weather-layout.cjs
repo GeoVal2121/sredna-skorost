@@ -71,7 +71,7 @@ async function checkLayout(page,dark,wind) {
 }
 
 async function scenario(browser,base,upgrade) {
-  const context = await browser.newContext({ viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:'light' });
+  const context = await browser.newContext({ viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:'light',serviceWorkers:'block' });
   try {
     const page = await context.newPage();
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
