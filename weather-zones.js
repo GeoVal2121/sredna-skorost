@@ -508,7 +508,7 @@
     var count=spatial||{w:0,rain:0,snow:0};parts.forEach(function(q){count[q.k]++;});
     var c=fxCanvas();c.dataset.w=count.w;c.dataset.rain=count.rain;c.dataset.snow=count.snow;
   }
-  // The tilted map draws wind, rain and snow in space (wind3d.js). Returns null when the flat particles are needed.
+  // Wind, rain and snow are drawn in space by wind3d.js. Returns null when a slow phone needs the flat particles.
   var wind3d;
   function drawWind3D(read){
     if(!root.SSWind3D||!map.getStyle())return null;
@@ -517,7 +517,7 @@
     if(!map.getLayer(wind3d.id))map.addLayer(wind3d);
     return wind3d.failed?null:wind3d.update(read);
   }
-  // All rain, snow and wind particles of the flat map share one canvas above the map. It follows the map every frame,
+  // All rain, snow and wind particles for slow phones share one canvas above the map. It follows the map every frame,
   // which costs far less on phones than hundreds of animated markers.
   var fx={parts:[],canvas:null,raf:0};
   function fxCanvas(){
