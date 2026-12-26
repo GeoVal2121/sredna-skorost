@@ -1,6 +1,6 @@
 // Keeps the app and the visited map on the phone. Speed limits, cameras, forecasts and version.json are never stored here.
 const shell = "shell", tiles = "map", maxTiles = 600, home = new URL("./", self.location).href;
-const mapHost = "https://tiles.openfreemap.org/";
+const mapHosts = ["https://tiles.openfreemap.org/", "https://s3.amazonaws.com/elevation-tiles-prod/"];
 let puts = 0;
 // Every script named in the page carries its version or content hash, so a stored copy can never be outdated.
 async function saveShell(response) {
@@ -52,7 +52,7 @@ self.addEventListener("fetch", event => {
   const request = event.request, url = request.url;
   if (request.method !== "GET") return;
   if (request.mode === "navigate") { if (url.split(/[?#]/)[0] === home) event.respondWith(page(event)); }
-  else if (url.startsWith(mapHost)) event.respondWith(mapFile(event));
+  else if (mapHosts.some(host => url.startsWith(host))) event.respondWith(mapFile(event));
   else if (url.startsWith(home) && /\.(js|css)\?v=/.test(url))
     event.respondWith(caches.match(request, { cacheName: shell }).then(stored => stored || fetch(request)));
 });

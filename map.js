@@ -329,6 +329,26 @@
     });
   }
 
+  // Relief drawn on the phone from open elevation data, after the map itself is ready.
+  function addRelief() {
+    var layers = map.getStyle().layers, river = layers.find(function (l) { return l["source-layer"] === "waterway"; });
+    if (!river) return;
+    // The ready-made shading is almost invisible from zoom 5 on, yet it weighs 0.7 MB.
+    if (map.getLayer("natural_earth")) map.setLayerZoomRange("natural_earth", 0, 5);
+    map.once("idle", function () {
+      if (map.getSource("relief") || !map.getLayer(river.id)) return;
+      map.addSource("relief", { type: "raster-dem", encoding: "terrarium", tileSize: 256, maxzoom: 11,
+        tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+        attribution: '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Релеф: Tilezen</a>' });
+      map.addLayer({ id: "relief", type: "hillshade", source: "relief", minzoom: 4, maxzoom: 15, paint: {
+        "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 6, 0.6, 9, 0.45, 12, 0.3, 15, 0],
+        "hillshade-shadow-color": isDark ? "#0b1020" : "#5b5340", "hillshade-highlight-color": isDark ? "#8d9bc4" : "#ffffff",
+        "hillshade-accent-color": isDark ? "#0b1020" : "#6d6450" } }, river.id);
+      // The elevation data continues under the sea; keep the water on top.
+      if (map.getLayer("water")) map.moveLayer("water", river.id);
+    });
+  }
+
   function init() {
     if (!window.maplibregl) { App.toast("Картата не се зареди. Следенето работи и без нея."); return; }
     try {
@@ -370,6 +390,7 @@
     map.on("style.load", function () {
       addDarkBuildings();
       if (map.getSource("secs")) return;
+      addRelief();
       addRoadNumbers();
       map.addSource("secs", { type: "geojson", tolerance: 0.03, maxzoom: 18, data: sectionsGeo(null) });
       map.addSource("pts", { type: "geojson", data: pointsGeo() });

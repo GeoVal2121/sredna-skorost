@@ -13,5 +13,5 @@ test('The service worker leaves limits, cameras, forecasts and the version to th
   const handled=(url,extra)=>{let r=false;on.fetch({request:{url,method:'GET',mode:'cors',...extra},respondWith(){r=true;},waitUntil(){}});return r;};
   for(const u of ['version.json?t=1','lim/index.json','lim/84_46.json?v=v2','eu-cameras/overview.geojson','average-europe.geojson','.netlify/functions/weather-zones?view=2,7,2','.netlify/functions/europe-road-limits?tile=1'])assert(!handled(base+u),u);
   assert(!handled('https://photon.komoot.io/api/?q=x'));assert(!handled(base+'app.js?v=1',{method:'POST'}));
-  assert(handled(base+'app.js?v=1'));assert(handled(base+'?v=1',{mode:'navigate'}));assert(handled('https://tiles.openfreemap.org/planet'));
+  assert(handled(base+'app.js?v=1'));assert(handled(base+'?v=1',{mode:'navigate'}));assert(handled('https://tiles.openfreemap.org/planet'));assert(handled('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/6/36/23.png'));
 });
