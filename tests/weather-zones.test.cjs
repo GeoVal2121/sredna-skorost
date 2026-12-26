@@ -46,6 +46,9 @@ test('European animation covers visible bounds, shares a request and rejects unb
   const request=k=>new Request('https://local/?view='+k);
   for(const key of ['6,0,0','1,-1,0','0,99,99','0,0,0&area=95,170'])
     assert.equal((await handler(request(key))).status,400);
+  // The view the map opens with must be one of the prepared ones.
+  const opening=animationKey({getWest:()=>23.5,getSouth:()=>39.7,getEast:()=>27.3,getNorth:()=>45.6});
+  assert(animationGrid(opening).step>=1.2);
   const original=global.fetch;
   let calls=0;
   try{
