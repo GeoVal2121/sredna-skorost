@@ -27,6 +27,8 @@
     isDark = d;
     if (!map) return;
     ready = false;
+    // MapLibre cannot draw raised mountains while a new style loads; addRelief raises them again.
+    if (map.getTerrain()) map.setTerrain(null);
     map.setStyle(offline ? fallback() : styleUrl(d), { diff: false });
   }
   var COL = { approx: "#f29900", osm: "#1a73e8", bgtoll: "#1a73e8", manual: "#188038" };
