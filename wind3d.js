@@ -1,16 +1,17 @@
-// Wind, rain and snow for the tilted map: drawn inside the map, so buildings hide what is behind them.
-// weather-zones.js hands over the forecast around the view; the flat 2D view keeps its own particles.
+// Wind, rain and snow, drawn inside the map: tilted buildings hide what is behind them.
+// weather-zones.js hands over the forecast around the view, and keeps lighter particles for slow phones.
 (function(root){
   'use strict';
-  const EARTH=40075016.7,CELLS=32,GUSTS=15,STRANDS=16,STEPS=36,DROPS=4200;
+  const EARTH=40075016.7,CELLS=32,GUSTS=45,STRANDS=16,STEPS=36,DROPS=4200;
   const still=root.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   // The field holds wind to the east and north in km/h, then how densely rain and snow fall (0 to 1).
   const HEAD=`#version 300 es
-precision highp float;uniform mat4 M;uniform vec2 A,Px,At;uniform float R,T,U1,W,Side,Base;uniform highp sampler2D Field;
+precision highp float;uniform mat4 M;uniform vec2 A,Px,At,Lift;uniform float R,T,U1,W,Side,Base,Tall;uniform highp sampler2D Field;
 in vec4 s;in vec3 t;out float a;out vec2 q;vec2 Dir;float Speed;
 vec4 field(vec2 b){vec4 f=texture(Field,(b-At)/Side+.5);Speed=length(f.xy);Dir=f.xy/max(Speed,.01);return f;}
 vec4 hide(){a=0.;return vec4(2.,2.,2.,1.);}
-vec4 place(vec3 c){return M*vec4(c.xy,c.z+Base,1.);}
+// Seen from straight above, height has no length: it leans up the screen instead, so rain still falls down.
+vec4 place(vec3 c){return M*vec4(c.xy+Lift*c.z,c.z*Tall+Base,1.);}
 `;
   // A gust is a feather: many hair-thin strands that share a spine, open towards the tail and melt away.
   const GUST_V=HEAD+`uniform float Lo,Hi;float Bend,Len;
@@ -86,7 +87,7 @@ precision mediump float;uniform vec4 C;uniform float Star;in float a;in vec2 q;i
         // Slower than this on average (seconds a frame), and the phone goes back to the flat particles.
         limit:.08,pace:0,frames:0,born:0,R:0,last:0,clock:.35,rain:0,snow:0,drift:0,time:0});
     }
-    usable(){return !this.failed&&this.map.getPitch()>25;}
+    usable(){return !this.failed;}
     onAdd(map,gl){
       try{
         if(!gl.createVertexArray)throw Error('wind3d: no WebGL2');
@@ -111,7 +112,7 @@ precision mediump float;uniform vec4 C;uniform float Star;in float a;in vec2 q;i
       }catch(e){console.warn(e.message);this.failed=true;}
     }
     // Lengths are metres at the equator, so the pattern does not swim while the map pans north or south.
-    scale(){const px=EARTH/512/2**this.map.getZoom();return {px,R:2**Math.ceil(Math.log2(900*px))};}
+    scale(){const px=EARTH/512/2**this.map.getZoom(),steps=this.map.getPitch()<20?2:1;return {px,R:2**(Math.ceil(Math.log2(900*px)*steps)/steps)};}
     // read(lng,lat) returns {wind:{speed,towards},kind,mm} or nothing where the forecast is unknown.
     update(read){
       const count={w:0,rain:0,snow:0};
@@ -145,6 +146,7 @@ precision mediump float;uniform vec4 C;uniform float Star;in float a;in vec2 q;i
       const m=args.defaultProjectionData.mainMatrix,c=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),M=new Float32Array(16),raised=!!map.getTerrain();
       for(let i=0;i<4;i++){M[i]=m[i]/EARTH;M[4+i]=-m[4+i]/EARTH;M[8+i]=m[8+i]/EARTH;M[12+i]=m[i]*c.x+m[4+i]*c.y+m[12+i];}
       const X=c.x*EARTH,Y=-c.y*EARTH,stretch=1/Math.cos(map.getCenter().lat*Math.PI/180);
+      const view=Math.min(1,map.getPitch()/40),above=view<.5,up=map.getBearing()*Math.PI/180;
       const {speed,towards}=f.wind,a=towards*Math.PI/180;
       // The swirls and curtains need a fixed point nearby.
       if(!this.home||Math.hypot(this.home[0]-X,this.home[1]-Y)>4000*px)this.home=[X,Y];
@@ -157,11 +159,11 @@ precision mediump float;uniform vec4 C;uniform float Star;in float a;in vec2 q;i
         this.uploaded=f;
       }
       gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.disable(gl.STENCIL_TEST);
-      // Raised mountains would swallow the air near the ground; there are no buildings at that distance.
-      if(raised)gl.disable(gl.DEPTH_TEST);else gl.enable(gl.DEPTH_TEST);
+      // Raised mountains would swallow the air near the ground; there are no buildings at that distance. From above nothing hides the air.
+      if(raised||above)gl.disable(gl.DEPTH_TEST);else gl.enable(gl.DEPTH_TEST);
       const use=(prog,values)=>{
         const u=prog.u;gl.useProgram(prog.p);gl.bindVertexArray(prog.a);gl.uniformMatrix4fv(u.M,false,M);
-        const all=Object.assign({A:[X/R%1,Y/R%1],Px:[canvas.clientWidth,canvas.clientHeight],At:[f.x*EARTH-X,-f.y*EARTH-Y],Side:f.side*EARTH,Base:raised?map.transform.elevation*stretch:0,R,U1:px,
+        const all=Object.assign({A:[X/R%1,Y/R%1],Px:[canvas.clientWidth,canvas.clientHeight],At:[f.x*EARTH-X,-f.y*EARTH-Y],Side:f.side*EARTH,Base:raised?map.transform.elevation*stretch:0,R,U1:px,Tall:.15+.85*view,Lift:[Math.sin(up)*.85*(1-view),Math.cos(up)*.85*(1-view)],
           Home:[this.home[0]-X,this.home[1]-Y],Mid:[Math.sin(a),Math.cos(a)],Drift:this.drift,Time:this.time},values);
         for(const k in all)if(u[k])Array.isArray(all[k])?gl.uniform2f(u[k],...all[k]):gl.uniform1f(u[k],all[k]);
         gl.uniform1i(u.Field,0);
@@ -169,16 +171,18 @@ precision mediump float;uniform vec4 C;uniform float Star;in float a;in vec2 q;i
       const paint=(prog,width,color,alpha,draw)=>{gl.uniform1f(prog.u.W,width);gl.uniform4f(prog.u.C,...color,alpha*show);draw();};
       if(f.gusts){
         use(this.gust,{T:this.clock,Lo:Math.max(street?42*stretch:0,18*px),Hi:Math.max(street?70*stretch:0,45*px)});
-        const draw=()=>gl.drawElements(gl.TRIANGLES,this.hairs,gl.UNSIGNED_SHORT,0);
+        const draw=()=>gl.drawElements(gl.TRIANGLES,above?this.hairs:this.hairs/3,gl.UNSIGNED_SHORT,0);
+        // A tilted view reaches further, so a third of the gusts fill it.
         // A faint mist, then the hairs. Light maps need a cool tint, or white disappears.
-        paint(this.gust,dark?8:9,dark?[.7,.85,1]:[.36,.54,.74],dark?.055:street?.13:.19,draw);
+        paint(this.gust,dark?8:9,dark?[.7,.85,1]:[.36,.54,.74],dark?.055:above?.26:street?.13:.19,draw);
+        if(above&&!dark)paint(this.gust,2.4,[.2,.42,.68],.5,draw);
         paint(this.gust,1.1,dark?[.92,.97,1]:[1,1,1],dark?.62:.95,draw);
       }
-      // Whole regions stay readable with fewer particles.
-      const few=street?1:.4,H=(street?420:130)*px,mix=(from,to,p)=>from+(to-from)*p;
+      const H=(street?420:130)*px,mix=(from,to,p)=>from+(to-from)*p;
       for(const kind of ['rain','snow']){
         if(f.top[kind]<0)continue;
-        const snow=kind==='snow',p=power(f.top[kind]),n=Math.round(DROPS*density(f.top[kind],snow)*few),draw=n=>()=>gl.drawArrays(gl.TRIANGLES,0,n*6);
+        // Whole regions stay readable with fewer particles.
+        const snow=kind==='snow',few=street?1:above&&!snow?.8:.4,p=power(f.top[kind]),n=Math.round(DROPS*density(f.top[kind],snow)*few),draw=n=>()=>gl.drawArrays(gl.TRIANGLES,0,n*6);
         this[kind]+=dt*(snow?mix(34,58,p):mix(190,360,p))*px/H;
         const box=(prog,values)=>use(prog,Object.assign({H,Snow:snow?1:0,Few:few},values));
         if(snow){
@@ -195,9 +199,9 @@ precision mediump float;uniform vec4 C;uniform float Star;in float a;in vec2 q;i
           box(this.splash,{T:this.time*1.1,L:mix(5,8,p)*px,Up:0});paint(this.splash,1,water,.65,landed);
           gl.uniform1f(this.splash.u.Up,1);paint(this.splash,mix(2.8,4.2,p),dark?water:[.24,.36,.5],.8,landed);
         }
-        box(this.drop,{T:this.rain,L:mix(20,46,p)*(street?1:.5)*px});
-        paint(this.drop,mix(.9,1.25,p),water,street?mix(.5,.62,p):.95,draw(n));
-        if(street&&!dark)paint(this.drop,.5,[1,1,1],.55,draw(n));
+        box(this.drop,{T:this.rain,L:mix(20,46,p)*(street?1:above?.8:.5)*px});
+        paint(this.drop,mix(.9,1.25,p)*(above?1.5:1),water,street?mix(.5,.62,p):.95,draw(n));
+        if(!dark)paint(this.drop,above?1:street?.5:.8,[1,1,1],street?.55:.9,draw(n));
       }
       gl.bindVertexArray(null);
       // The whole map is redrawn with every step, so 30 a second is enough; a moving map redraws itself.
