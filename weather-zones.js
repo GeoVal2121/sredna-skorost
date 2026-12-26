@@ -469,13 +469,20 @@
     var startX=(mobile?(box.width-Math.floor((box.width-90)/gap)*gap)/2:55)-Math.ceil(mx/gap)*gap;
     function at(x,y){
       // map.unproject reads the GPU for every point once 3D raises the mountains: thousands of stalls per pan.
-      var point=map.transform.screenPointToLocation(new maplibregl.Point(x,y)),lon=point.lng,lat=point.lat;
+      return forecastAt(map.transform.screenPointToLocation(new maplibregl.Point(x,y)));
+    }
+    function forecastAt(point){
+      var lon=point.lng,lat=point.lat;
       if(lon< -36||lon>=78||lat<30||lat>=87)return;
       var d=data,index=h,v=h>=0?sample(data,h,lon,lat):null;
       if(!v&&wideHour>=0){d=wideData;index=wideHour;v=sample(d,index,lon,lat);}
-      if(v)return {point,d,index,kind:mode!=='wind'&&precipitationKind(d,index,lon,lat,v)};
+      if(v)return {point,d,index,mm:Math.max(v[2]||0,v[3]||0),kind:mode!=='wind'&&precipitationKind(d,index,lon,lat,v)};
     }
-    var parts=[];
+    var parts=[],spatial=drawWind3D(visible&&function(lng,lat){
+      var cell=forecastAt({lng:lng,lat:lat});
+      return cell&&{wind:windAt(cell.d,cell.index,lng,lat),gusts:mode!=='precip',kind:cell.kind,mm:cell.mm};
+    });
+    if(spatial)visible=false;
     var y0=150-Math.ceil((150+my)/gap)*gap;
     for(var row=0,y=y0;visible&&mode!=='precip'&&y<box.height+my;row++,y+=gap)for(var col=0,x=startX;x<box.width+mx;col++,x+=gap){
       var phase=(col*.618+row*.414+.17)%1;
@@ -498,10 +505,19 @@
     windMarkers.forEach(function(m){m.remove();});windMarkers=new Map();
     fx.parts=parts;fxStart();
     // Particle counts by kind, for checks that cannot see into the canvas.
-    var count={w:0,rain:0,snow:0};parts.forEach(function(q){count[q.k]++;});
+    var count=spatial||{w:0,rain:0,snow:0};parts.forEach(function(q){count[q.k]++;});
     var c=fxCanvas();c.dataset.w=count.w;c.dataset.rain=count.rain;c.dataset.snow=count.snow;
   }
-  // All rain, snow and wind particles share one canvas above the map. It follows the map every frame,
+  // The tilted map draws wind, rain and snow in space (wind3d.js). Returns null when the flat particles are needed.
+  var wind3d;
+  function drawWind3D(read){
+    if(!root.SSWind3D||!map.getStyle())return null;
+    wind3d=wind3d||new root.SSWind3D(map,function(){if(active)zoneMarkers(markerTime);});
+    if(!read||!wind3d.usable()){wind3d.update(null);return null;}
+    if(!map.getLayer(wind3d.id))map.addLayer(wind3d);
+    return wind3d.failed?null:wind3d.update(read);
+  }
+  // All rain, snow and wind particles of the flat map share one canvas above the map. It follows the map every frame,
   // which costs far less on phones than hundreds of animated markers.
   var fx={parts:[],canvas:null,raf:0};
   function fxCanvas(){
@@ -777,7 +793,12 @@
     setInterval(function(){syncRadar();if(active&&!document.hidden&&!map.isMoving())syncAnimationGrid();},5000);
     function syncBearing(){document.body.style.setProperty('--weather-bearing',map.getBearing()+'deg');}
     syncBearing();map.on('rotate',syncBearing);map.on('zoom',syncForecastZoom);
-    map.on('idle',function(){if(placesDirty)zoneMarkers(markerTime);else settlePlaceLabels();});
+    // Moving air in 3D redraws the map all the time, and every redraw ends with "idle".
+    var settled=0;
+    map.on('idle',function(){
+      if(placesDirty)zoneMarkers(markerTime);
+      else if(performance.now()-settled>1000){settled=performance.now();settlePlaceLabels();}
+    });
     function updateView(){
       if(!active)return;
       if(forecastKey()!==gridKey){api.show(true,time,mode);return;}
@@ -785,7 +806,7 @@
       syncAnimationGrid();zoneMarkers(markerTime);
       loadRiskEvidence();
     }
-    map.on('moveend',updateView);map.on('resize',updateView);
+    map.on('moveend',function(){settled=0;updateView();});map.on('resize',updateView);
     map.on('move',function(){
       if(active&&fx.parts.length&&!fx.raf)fx.raf=requestAnimationFrame(fxFrame);
     });
