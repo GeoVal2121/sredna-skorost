@@ -1,7 +1,7 @@
 // ECMWF IFS (~9 km, hourly) from the open files behind Open-Meteo: no API key and no API call limit.
 // https://github.com/open-meteo/open-data (CC BY 4.0)
 import {OmFileReader,OmHttpBackend,OmDataType} from '@openmeteo/file-reader';
-const source='https://openmeteo.s3.amazonaws.com/data/ecmwf_ifs/';
+export const source='https://openmeteo.s3.amazonaws.com/data/ecmwf_ifs/';
 const chunkHours=504, hoursBack=3, hoursTotal=63;
 export const variables=['temperature_2m','cloud_cover','precipitation','snowfall_water_equivalent','wind_u_component_10m','wind_v_component_10m'];
 // O1280 reduced Gaussian grid: 2560 rows, 20 points at the poles, four more in each row towards the equator.
@@ -36,12 +36,12 @@ function limiter(max){
 }
 const open=url=>OmFileReader.create(new OmHttpBackend({url,eTagValidation:true,retries:2,timeoutMs:6000}));
 // One variable for every point of the grid: a full view needs thousands of small reads, more than one function call can finish.
-export async function ecmwfVariable(name,grid,first,{openFile=open,parallel=48}={}){
-  const points=Array.from({length:grid.cols*grid.rows},(_,i)=>
-    gaussianIndex(grid.south+Math.floor(i/grid.cols)*(grid.stepY||grid.step),grid.west+i%grid.cols*grid.step));
-  const values=points.map(()=>new Array(hoursTotal).fill(null)), run=limiter(parallel), jobs=[];
-  for(let chunk=Math.floor(first/chunkHours);chunk<=Math.floor((first+hoursTotal-1)/chunkHours);chunk++){
-    const from=Math.max(first,chunk*chunkHours), to=Math.min(first+hoursTotal,(chunk+1)*chunkHours);
+export const gridPoints=grid=>Array.from({length:grid.cols*grid.rows},(_,i)=>
+  gaussianIndex(grid.south+Math.floor(i/grid.cols)*(grid.stepY||grid.step),grid.west+i%grid.cols*grid.step));
+export async function ecmwfVariable(name,points,first,{hoursCount=hoursTotal,openFile=open,parallel=48}={}){
+  const values=points.map(()=>new Array(hoursCount).fill(null)), run=limiter(parallel), jobs=[];
+  for(let chunk=Math.floor(first/chunkHours);chunk<=Math.floor((first+hoursCount-1)/chunkHours);chunk++){
+    const from=Math.max(first,chunk*chunkHours), to=Math.min(first+hoursCount,(chunk+1)*chunkHours);
     jobs.push((async()=>{
       const reader=await openFile(source+name+'/chunk_'+chunk+'.om');
       const dims=reader.getDimensions(), hours=dims.at(-1), width=dims.at(-2);

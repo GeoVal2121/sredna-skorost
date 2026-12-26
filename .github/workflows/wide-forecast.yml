@@ -1,0 +1,37 @@
+name: Wide forecast
+# Prepares the wide weather views from the open ECMWF files. ECMWF publishes four runs a day; other hours end after a short check.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main, work]
+    paths: ['scripts/wide-forecast.mjs', 'netlify/lib/wide-forecast.mjs', 'netlify/lib/ecmwf-files.mjs', '.github/workflows/wide-forecast.yml']
+permissions:
+  contents: write
+concurrency: wide-forecast
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci --omit=dev --ignore-scripts
+      - name: Prepare
+        run: |
+          mkdir -p "$RUNNER_TEMP/data"
+          curl -sfL -o "$RUNNER_TEMP/old.bin" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/weather-data/wide-v1.bin" || true
+          node scripts/wide-forecast.mjs "$RUNNER_TEMP/data/wide-v1.bin" "$RUNNER_TEMP/old.bin"
+      - name: Publish to the weather-data branch
+        # One commit, always replaced: the branch never grows and main is not touched.
+        run: |
+          cd "$RUNNER_TEMP/data"
+          [ -f wide-v1.bin ] || exit 0
+          git init -q -b weather-data
+          git add wide-v1.bin
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Wide forecast"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" weather-data
+        env:
+          TOKEN: ${{ github.token }}

@@ -10,7 +10,7 @@ test('429 fallback covers the entire animation grid and respects snow codes with
   try{
     global.fetch=async input=>{
       const url=new URL(input);
-      if(url.pathname.endsWith('weather-grid-part'))return new Response(null,{status:404});
+      if(url.pathname.match(/weather-grid-part$|wide-v1\.bin$/))return new Response(null,{status:404});
       if(url.hostname==='api.open-meteo.com')return new Response(null,{status:429,headers:{'retry-after':'90'}});
       assert.equal(url.hostname,'api.met.no');calls++;
       const coordinates=['lon','lat'].map(k=>Number(url.searchParams.get(k)));
@@ -50,7 +50,7 @@ test('European animation covers visible bounds, shares a request and rejects unb
   let calls=0;
   try{
     global.fetch=async url=>{
-      if(new URL(url).pathname.endsWith('weather-grid-part'))return new Response(null,{status:404});
+      if(new URL(url).pathname.match(/weather-grid-part$|wide-v1\.bin$/))return new Response(null,{status:404});
       calls++;
       const time=Array.from({length:63},(_,i)=>Math.floor(Date.now()/3600000)*3600+(i-3)*3600);
       const hourly=Object.fromEntries(url.searchParams.get('hourly').split(',').map(f=>[f,time.map(()=>f==='wind_speed_10m'?20:0)]));
@@ -83,7 +83,7 @@ test('fixed forecast endpoint validates upstream, hours and caches complete grid
   assert.equal((await handler(new Request(req.url,{method:'POST'}))).status,405);
   let calls=0,bad=true,active=0,peak=0;
   global.fetch=async url=>{
-    if(new URL(url).pathname.endsWith('weather-grid-part'))return new Response(null,{status:404});
+    if(new URL(url).pathname.match(/weather-grid-part$|wide-v1\.bin$/))return new Response(null,{status:404});
     calls++;active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,5));active--;assert.equal(url.hostname,'api.open-meteo.com');assert.equal(url.searchParams.get('models'),'icon_eu');assert.equal(url.searchParams.get('latitude').split(',').length,288);
     const time=Array.from({length:63},(_,i)=>Math.floor(Date.now()/3600000)*3600+(i-3)*3600);
     return Response.json(Array.from({length:288},()=>({hourly:{time,temperature_2m:time.map(()=>bad?'wrong':2),cloud_cover:time.map(()=>80),precipitation:time.map(()=>.6),snowfall:time.map(()=>0),wind_speed_10m:time.map(()=>25),wind_direction_10m:time.map(()=>225),weather_code:time.map(()=>61),visibility:time.map(()=>20000),relative_humidity_2m:time.map(()=>90)}})));
@@ -242,7 +242,7 @@ test('Minsk regional response remains valid across the hour boundary',async()=>{
   try{
     Date.now=()=>clock;
     global.fetch=async url=>{
-      if(url.pathname.endsWith('weather-grid-part'))return new Response(null,{status:404});
+      if(url.pathname.match(/weather-grid-part$|wide-v1\.bin$/))return new Response(null,{status:404});
       calls++;assert.equal(url.hostname,'api.open-meteo.com');
       const time=Array.from({length:63},(_,i)=>hour/1000+(i-4)*3600);
       const hourly=Object.fromEntries(url.searchParams.get('hourly').split(',').map(f=>[f,time.map(()=>0)]));
