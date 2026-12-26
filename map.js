@@ -337,16 +337,29 @@
     if (map.getLayer("natural_earth")) map.setLayerZoomRange("natural_earth", 0, 5);
     map.once("idle", function () {
       if (map.getSource("relief") || !map.getLayer(river.id)) return;
-      map.addSource("relief", { type: "raster-dem", encoding: "terrarium", tileSize: 256, maxzoom: 11,
-        tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
-        attribution: '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Релеф: Tilezen</a>' });
+      // Shading and raising need separate sources: a shared one loads coarser tiles and blurs the shading.
+      ["relief", "terrain"].forEach(function (id) {
+        map.addSource(id, { type: "raster-dem", encoding: "terrarium", tileSize: 256, maxzoom: 11,
+          tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+          attribution: '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Релеф: Tilezen</a>' });
+      });
       map.addLayer({ id: "relief", type: "hillshade", source: "relief", minzoom: 4, maxzoom: 15, paint: {
         "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 6, 0.6, 9, 0.45, 12, 0.3, 15, 0],
         "hillshade-shadow-color": isDark ? "#0b1020" : "#5b5340", "hillshade-highlight-color": isDark ? "#8d9bc4" : "#ffffff",
         "hillshade-accent-color": isDark ? "#0b1020" : "#6d6450" } }, river.id);
       // The elevation data continues under the sea; keep the water on top.
       if (map.getLayer("water")) map.moveLayer("water", river.id);
+      syncTerrain();
     });
+  }
+  // A tilted map squashes flat shading, so 3D raises the mountains. Street level stays flat for driving.
+  var moveStart = 0, moveFrames = 0, slowMoves = 0;
+  function syncTerrain() {
+    var zoom = map.getZoom(), now = map.getTerrain(), took = performance.now() - moveStart;
+    // Two slow moves in a row (under 15 frames a second): this phone keeps the flat map until the next start.
+    if (now && slowMoves < 2 && took > 400) slowMoves = took / (moveFrames || 1) > 66 ? slowMoves + 1 : 0;
+    var height = slowMoves > 1 || !map.getSource("terrain") || map.getPitch() <= 25 || zoom >= 12 ? 0 : zoom < 9.5 ? 3 : 1.8;
+    if (height !== (now ? now.exaggeration : 0)) map.setTerrain(height ? { source: "terrain", exaggeration: height } : null);
   }
 
   function init() {
@@ -384,6 +397,9 @@
     map.on("sourcedata", refreshBends);
     map.on("zoomend", refreshBends);
     map.on("moveend", refreshBends);
+    map.on("movestart", function () { moveStart = performance.now(); moveFrames = 0; });
+    map.on("render", function () { moveFrames++; });
+    map.on("moveend", syncTerrain);
     fallback = function () { return { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": isDark ? "#2b3550" : "#eef1f4" } }] }; };
     var fbTimer = setTimeout(function () { if (!ready) { offline = true; map.setStyle(fallback()); } }, 15000);
     map.on("error", function (e) { if (!ready && !offline && /styles\/(liberty|fiord)/.test(String(e && e.error && e.error.message))) { clearTimeout(fbTimer); offline = true; map.setStyle(fallback()); } });

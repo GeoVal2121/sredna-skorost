@@ -468,7 +468,8 @@
     var mx=Math.round(box.width/2),my=Math.round(box.height/2);
     var startX=(mobile?(box.width-Math.floor((box.width-90)/gap)*gap)/2:55)-Math.ceil(mx/gap)*gap;
     function at(x,y){
-      var point=map.unproject([x,y]),lon=point.lng,lat=point.lat;
+      // map.unproject reads the GPU for every point once 3D raises the mountains: thousands of stalls per pan.
+      var point=map.transform.screenPointToLocation(new maplibregl.Point(x,y)),lon=point.lng,lat=point.lat;
       if(lon< -36||lon>=78||lat<30||lat>=87)return;
       var d=data,index=h,v=h>=0?sample(data,h,lon,lat):null;
       if(!v&&wideHour>=0){d=wideData;index=wideHour;v=sample(d,index,lon,lat);}
