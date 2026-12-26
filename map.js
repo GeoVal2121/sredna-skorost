@@ -713,7 +713,17 @@
     else if (anim.v > 0.7 && anim.v < 2) g = ahead(g, anim.vh, anim.v * Math.min(dt, anim.horizon));
     return { p: [f[0] + (g[0] - f[0]) * t, f[1] + (g[1] - f[1]) * t], h: lerpAngle(anim.h0, h1, t), t: t };
   }
+  // The open weather bar covers the lower part of the map: keep the whole arrow above it.
   function pad() {
+    var p = basePad(), menu = window.document && document.getElementById("weatherMenu"), box = menu && menu.getBoundingClientRect();
+    if (!box || !box.height) return p;
+    var canvas = map.getCanvas(), area = canvas.getBoundingClientRect(), middle = area.left + canvas.clientWidth / 2;
+    if (box.left > middle + 32 || box.right < middle - 32) return p;
+    var limit = 2 * (box.top - area.top - 44) - canvas.clientHeight + p.bottom;
+    p.top = Math.max(0, Math.min(p.top, Math.round(limit)));
+    return p;
+  }
+  function basePad() {
     var height = map.getCanvas().clientHeight;
     if (!targetPitch()) return { top: Math.round(height * 0.5), bottom: 100, left: 0, right: 0 };
     // При наклон 60° погледът към стрелката е 30° надолу.
