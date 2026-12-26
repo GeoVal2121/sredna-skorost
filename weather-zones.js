@@ -186,7 +186,8 @@
     var west=Math.max(-36,bounds.getWest()),east=Math.min(78,bounds.getEast());
     var south=Math.max(30,bounds.getSouth()),north=Math.min(87,bounds.getNorth());
     if(west>=east||south>=north)return '';
-    for(var i=0;i<6;i++){
+    // Start at 1.2 degrees: these views are prepared ahead. Closer ones take 5-8 s, and the detailed local grid is drawn on top anyway.
+    for(var i=2;i<6;i++){
       var step=api.animationGrid(i+',0,0').step;
       var key=[i,Math.floor((west+36)/(6*step)),Math.floor((south-30)/(4*step))].join(',');
       var g=api.animationGrid(key);
