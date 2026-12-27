@@ -10,9 +10,9 @@
 <title>Средна скорост</title>
 <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
 <script>
-// Fetch the map style while the scripts load. A wrong guess about the theme costs 5 KB.
-(function(){var t,h=new Date().getHours(),l=document.createElement("link");try{t=JSON.parse(localStorage.getItem("ss_cfg")).theme;}catch(e){}
-l.rel="preload";l.as="fetch";l.crossOrigin="anonymous";l.href="https://tiles.openfreemap.org/styles/"+(t==="dark"||t!=="light"&&(h<7||h>18)?"fiord":"liberty");document.head.append(l);})();
+// Fetch the map style and the tile index while the scripts load. A wrong guess about the theme costs 5 KB.
+(function(){var t,h=new Date().getHours();try{t=JSON.parse(localStorage.getItem("ss_cfg")).theme;}catch(e){}
+["styles/"+(t==="dark"||t!=="light"&&(h<7||h>18)?"fiord":"liberty"),"planet"].forEach(function(f){var l=document.createElement("link");l.rel="preload";l.as="fetch";l.crossOrigin="anonymous";l.href="https://tiles.openfreemap.org/"+f;document.head.append(l);});})();
 </script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-gantry-192.png" type="image/png">
@@ -601,28 +601,29 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
 <div class="toast" id="toast"></div>
 
 </div>
-<script defer src="install.js?v=2026.12.27-3"></script>
-<script defer src="viewport.js?v=2026.12.27-3"></script>
-<script defer src="towns.js?v=2026.12.27-3"></script>
-<script defer src="data.js?v=2026.12.27-3"></script>
-<script defer src="road-countries.js?v=f6192c262669"></script>
-<script defer src="roadlim.js?v=2026.12.27-3"></script>
+<script defer src="install.js?v=2026.12.27-5"></script>
+<script defer src="viewport.js?v=2026.12.27-5"></script>
+<script defer src="towns.js?v=2026.12.27-5"></script>
+<script defer src="data.js?v=2026.12.27-5"></script>
+<!-- Half a megabyte that only speed limits abroad need: app.js loads it after the map. -->
+<link id="roadCountries" rel="late" href="road-countries.js?v=f6192c262669">
+<script defer src="roadlim.js?v=2026.12.27-5"></script>
 <script defer src="eu-cameras.js?v=7e14e43e981c"></script>
-<script defer src="cameras.js?v=2026.12.27-3"></script>
-<script defer src="geometry.js?v=2026.12.27-3"></script>
-<script defer src="direction-geometry.js?v=2026.12.27-3"></script>
+<script defer src="cameras.js?v=2026.12.27-5"></script>
+<script defer src="geometry.js?v=2026.12.27-5"></script>
+<script defer src="direction-geometry.js?v=2026.12.27-5"></script>
 <script defer src="eu-tracks.js?v=c55744dad6e9"></script>
-<script defer src="core.js?v=2026.12.27-3"></script>
-<script defer src="app.js?v=2026.12.27-3"></script>
-<script defer src="reports.js?v=2026.12.27-3"></script>
+<script defer src="core.js?v=2026.12.27-5"></script>
+<script defer src="app.js?v=2026.12.27-5"></script>
+<script defer src="reports.js?v=2026.12.27-5"></script>
 <script defer src="lib/maplibre-gl.js?v=45a9b07a9189"></script>
 <script defer src="feed-areas.js?v=4a3f3075344c"></script>
-<script defer src="wind3d.js?v=2026.12.27-3"></script>
-<script defer src="weather-zones.js?v=2026.12.27-3"></script>
-<script defer src="weather.js?v=2026.12.27-3"></script>
-<script defer src="google-driving.js?v=2026.12.27-3"></script>
-<script defer src="map.js?v=2026.12.27-3"></script>
-<script defer src="navcore.js?v=2026.12.27-3"></script>
-<script defer src="nav.js?v=2026.12.27-3"></script>
+<script defer src="wind3d.js?v=2026.12.27-5"></script>
+<script defer src="weather-zones.js?v=2026.12.27-5"></script>
+<script defer src="weather.js?v=2026.12.27-5"></script>
+<script defer src="google-driving.js?v=2026.12.27-5"></script>
+<script defer src="map.js?v=2026.12.27-5"></script>
+<script defer src="navcore.js?v=2026.12.27-5"></script>
+<script defer src="nav.js?v=2026.12.27-5"></script>
 </body>
 </html>

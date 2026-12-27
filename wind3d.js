@@ -13,20 +13,20 @@ vec4 hide(){a=0.;return vec4(2.,2.,2.,1.);}
 // Seen from straight above, height has no length: it leans up the screen instead, so rain still falls down.
 vec4 place(vec3 c){return M*vec4(c.xy+Lift*c.z,c.z*Tall+Base,1.);}
 `;
-  // A gust is a feather: many hair-thin strands that share a spine, open towards the tail and melt away.
+  // A gust is a comet: many hair-thin strands meet in a bright head that leads the way, open behind it and melt away.
   const GUST_V=HEAD+`uniform float Lo,Hi;float Bend,Len;
 float hash(float x){return fract(sin(x*91.7+s.w*47.3)*4375.5);}
 vec3 at(vec2 b,float u,float j,float fan){float side=j/7.5-1.,k=u/Len,w=s.w*6.283;
- float y=Len*Bend*sin(k*2.8+w)+side*U1*(15.+13.*fan+5.*sin(k*2.+w*2.))+U1*3.*sin(k*4.+j*.9+w);
+ float y=Len*Bend*sin(k*2.8+w)+side*U1*(5.+25.*fan+5.*sin(k*2.+w*2.))+U1*3.*sin(k*4.+j*.9+w);
  return vec3(b+Dir*u+vec2(-Dir.y,Dir.x)*y,mix(Lo,Hi,s.z)+Len*.03*sin(k*3.+w)+U1*9.*fan*hash(j+4.));}
 void main(){vec2 b=(fract(s.xy+floor(T+s.w)*vec2(.37,.61)-A)-.5)*R;vec4 f=field(b);float v=min(Speed,70.);
  Len=(230.+2.6*v)*U1;Bend=mix(.12,.05,smoothstep(0.,.05,f.z+f.w));
- float p=fract(T+s.w),c=1.-abs(t.z/7.5-1.),l=Len*(.5+.6*hash(t.z+11.)),d=(p-.5)*(200.+15.8*v)*U1-Len*.55*hash(t.z+17.)-t.x*l;
+ float p=fract(T+s.w),c=1.-abs(t.z/7.5-1.),l=Len*(.5+.6*hash(t.z+11.)),d=(p-.5)*(200.+15.8*v)*U1-Len*.3*hash(t.z+17.)-t.x*l;
  vec4 P=place(at(b,d,t.z,pow(t.x,1.4))),Q=place(at(b,d+.02*l,t.z,pow(max(t.x-.02,0.),1.4))),O=place(vec3(0.));
  if(P.w<O.w*.12){gl_Position=hide();return;}
  vec2 n=normalize((Q.xy/Q.w-P.xy/P.w)*Px+1e-6);
  P.xy+=vec2(-n.y,n.x)/Px*2.*t.y*W*clamp(O.w/P.w,.5,1.4)*P.w;gl_Position=P;q=t.xy;
- a=smoothstep(.5,3.,Speed)*smoothstep(0.,.3,p)*smoothstep(1.,.55,p)*smoothstep(0.,.4,t.x)*smoothstep(1.,.3,t.x)*(.3+.7*hash(t.z+23.))*(.45+.55*c)*smoothstep(.5,.38,length(b)/R);}`;
+ a=smoothstep(.5,3.,Speed)*smoothstep(0.,.3,p)*smoothstep(1.,.55,p)*smoothstep(0.,.03,t.x)*pow(1.-t.x,1.6)*(.3+.7*hash(t.z+23.))*(.45+.55*c)*smoothstep(.5,.38,length(b)/R);}`;
   const GUST_F=`#version 300 es
 precision mediump float;uniform vec4 C;in float a;in vec2 q;out vec4 o;void main(){float k=a*C.a*smoothstep(1.,0.,abs(q.y));o=vec4(C.rgb*k,k);}`;
   // Rain and snow fill a box of air that repeats around the view. They fall by their own weight and lean with
@@ -63,11 +63,8 @@ precision highp float;uniform vec4 C;uniform float Up;in float a;in vec2 q;in fl
  float lift=sin(g.x/58.+g.y/71.+Time*.9)*7.;
  float k=put(vec3(b+lean(e)*H*(f-.5)+(swirl+flutter)*U1,max(1.,H*(1.-f)+lift*U1*smoothstep(1.,.8,f))),t.xy*W*(.35+1.05*z),smoothstep(0.,.12,f)*smoothstep(1.,.97,f)*wet(b,e)*mix(1.,.45+curtain(b),.6));
  v=smoothstep(1.3,2.6,k);a*=mix(1.,.4,v);}`;
-  // From afar a dot says nothing, so flakes become small six-ray stars.
   const SNOW_F=`#version 300 es
-precision mediump float;uniform vec4 C;uniform float Star;in float a;in vec2 q;in float v;out vec4 o;void main(){float d=length(q),k=smoothstep(1.,mix(.25,.05,v),d);
- if(Star>0.){float l=min(abs(q.x),min(abs(dot(q,vec2(.5,.866))),abs(dot(q,vec2(.5,-.866)))));k=smoothstep(.2,.08,l)*smoothstep(1.,.85,d);}
- k*=a*C.a;o=vec4(C.rgb*k,k);}`;
+precision mediump float;uniform vec4 C;in float a;in vec2 q;in float v;out vec4 o;void main(){float d=length(q),k=smoothstep(1.,mix(.25,.05,v),d)*a*C.a;o=vec4(C.rgb*k,k);}`;
   function program(gl,vertex,fragment){
     const p=gl.createProgram(),u={};
     for(const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
@@ -168,7 +165,7 @@ precision mediump float;uniform vec4 C;uniform float Star;in float a;in vec2 q;i
         this.pace+=(gap-this.pace)*.05;
         if(++this.frames>40&&this.pace>.045){this.coarse++;this.frames=0;this.pace=0;}
       }
-      const share=[1,.7,.45][this.coarse],ratio=Math.min(root.devicePixelRatio||1,[2,1.5,1][this.coarse]),width=map.getCanvas().clientWidth,height=map.getCanvas().clientHeight;
+      const share=[1,.8,.6][this.coarse],ratio=Math.min(root.devicePixelRatio||1,[2,1.5,1][this.coarse]),width=map.getCanvas().clientWidth,height=map.getCanvas().clientHeight;
       if(canvas.width!==Math.round(width*ratio)||canvas.height!==Math.round(height*ratio)){canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);}
       gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT);
       const {px,R}=this.scale(),street=map.getZoom()>14,dark=document.documentElement.classList.contains('dark');
@@ -199,29 +196,27 @@ precision mediump float;uniform vec4 C;uniform float Star;in float a;in vec2 q;i
       };
       const paint=(prog,width,color,alpha,draw)=>{gl.uniform1f(prog.u.W,width);gl.uniform4f(prog.u.C,...color,alpha*show);draw();};
       if(f.gusts){
-        use(this.gust,{T:this.clock,Lo:Math.max(street?42*stretch:0,18*px),Hi:Math.max(street?70*stretch:0,45*px)});
+        use(this.gust,{T:this.clock,Lo:Math.max(42*stretch,18*px),Hi:Math.max(70*stretch,45*px)});
         const draw=()=>gl.drawElements(gl.TRIANGLES,above?this.hairs:this.hairs*2/3,gl.UNSIGNED_SHORT,0);
         // A tilted view reaches further, so fewer gusts fill it.
         // A faint mist, then the hairs. Light maps need a cool tint, or white disappears.
-        paint(this.gust,dark?8:9,dark?[.7,.85,1]:[.36,.54,.74],dark?.055:above?.26:.19,draw);
-        // Grey buildings swallow pale hairs, so streets get a deeper blue.
-        if(!dark)paint(this.gust,street?3:2.4,street?[.08,.34,.66]:[.2,.42,.68],street?.85:.5,draw);
+        paint(this.gust,dark?8:9,dark?[.7,.85,1]:[.36,.54,.74],dark?.055:above?.1:.14,draw);
+        // Grey buildings swallow pale hairs, so they get a deeper blue under them.
+        if(!dark)paint(this.gust,3,[.08,.34,.66],.85,draw);
         paint(this.gust,1.1,dark?[.92,.97,1]:[1,1,1],dark?.62:.95,draw);
       }
       const H=(street?420:130)*px,mix=(from,to,p)=>from+(to-from)*p;
       for(const kind of ['rain','snow']){
         if(f.top[kind]<0)continue;
-        // Whole regions stay readable with fewer particles.
-        const snow=kind==='snow',few=(street?1:snow?.4:.25)*share,p=power(f.top[kind]),n=Math.round(DROPS*density(f.top[kind],snow)*few),draw=n=>()=>gl.drawArrays(gl.TRIANGLES,0,n*6);
+        // Whole regions stay readable with fewer flakes.
+        const snow=kind==='snow',few=(street?1:snow?.7:.9)*share,p=power(f.top[kind]),n=Math.round(DROPS*density(f.top[kind],snow)*few),draw=n=>()=>gl.drawArrays(gl.TRIANGLES,0,n*6);
         this[kind]+=dt*(snow?mix(34,58,p):street?mix(190,360,p):mix(60,105,p))*px/H;
         const box=(prog,values)=>use(prog,Object.assign({H,Snow:snow?1:0,Few:few},values));
         if(snow){
-          box(this.flake,{T:this.snow,Star:street?0:1});
-          if(!street)paint(this.flake,6.5,dark?[.85,.94,1]:[.07,.48,.8],.95,draw(n));
-          else{
-            paint(this.flake,dark?3.6:3.9,dark?[.5,.7,.95]:[.42,.54,.7],dark?.2:.4,draw(n));
-            paint(this.flake,dark?2.9:3,[1,1,1],1,draw(n));
-          }
+          // White flakes need a darker rim on the pale map.
+          box(this.flake,{T:this.snow});
+          paint(this.flake,dark?3.6:street?3.9:4.4,dark?[.5,.7,.95]:street?[.42,.54,.7]:[.16,.33,.62],dark?.2:street?.4:.7,draw(n));
+          paint(this.flake,dark?2.9:3,[1,1,1],1,draw(n));
           continue;
         }
         const water=dark?[.74,.86,.97]:[.3,.42,.56],landed=draw(Math.round(n*.3));
@@ -229,9 +224,10 @@ precision mediump float;uniform vec4 C;uniform float Star;in float a;in vec2 q;i
           box(this.splash,{T:this.time*1.1,L:mix(5,8,p)*px,Up:0});paint(this.splash,1,water,.65,landed);
           gl.uniform1f(this.splash.u.Up,1);paint(this.splash,mix(2.8,4.2,p),dark?water:[.24,.36,.5],.8,landed);
         }
-        box(this.drop,{T:this.rain,L:mix(20,46,p)*(street?1:.5)*px});
-        paint(this.drop,mix(.9,1.25,p)*(above?1.5:1),water,street?mix(.5,.62,p):.6,draw(n));
-        if(!dark)paint(this.drop,above?1:street?.5:.8,[1,1,1],street?.55:.6,draw(n));
+        box(this.drop,{T:this.rain,L:mix(20,46,p)*(street?1:.7)*px});
+        const far=!street&&!dark;
+        paint(this.drop,far?2.6:mix(.9,1.25,p)*(above?1.5:1),far?[.05,.2,.48]:water,street?mix(.5,.62,p):.7,draw(n));
+        if(!dark)paint(this.drop,street?(above?1:.5):1.3,[1,1,1],street?.55:1,draw(n));
       }
       gl.bindVertexArray(null);
     }
