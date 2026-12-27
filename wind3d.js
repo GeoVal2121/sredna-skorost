@@ -196,14 +196,14 @@ precision mediump float;uniform vec4 C;in float a;in vec2 q;in float v;out vec4 
       };
       const paint=(prog,width,color,alpha,draw)=>{gl.uniform1f(prog.u.W,width);gl.uniform4f(prog.u.C,...color,alpha*show);draw();};
       if(f.gusts){
-        use(this.gust,{T:this.clock,Lo:Math.max(street?42*stretch:0,18*px),Hi:Math.max(street?70*stretch:0,45*px)});
+        use(this.gust,{T:this.clock,Lo:Math.max(42*stretch,18*px),Hi:Math.max(70*stretch,45*px)});
         const draw=()=>gl.drawElements(gl.TRIANGLES,above?this.hairs:this.hairs*2/3,gl.UNSIGNED_SHORT,0);
         // A tilted view reaches further, so fewer gusts fill it.
         // A faint mist, then the hairs. Light maps need a cool tint, or white disappears.
         paint(this.gust,dark?8:9,dark?[.7,.85,1]:[.36,.54,.74],dark?.055:above?.1:.14,draw);
-        // Grey buildings swallow pale hairs, so streets get a deeper blue.
-        if(!dark)paint(this.gust,street?3:2.4,street?[.08,.34,.66]:[.05,.27,.62],.85,draw);
-        paint(this.gust,1.1,dark?[.92,.97,1]:[1,1,1],dark?.62:street?.95:.6,draw);
+        // Grey buildings swallow pale hairs, so they get a deeper blue under them.
+        if(!dark)paint(this.gust,3,[.08,.34,.66],.85,draw);
+        paint(this.gust,1.1,dark?[.92,.97,1]:[1,1,1],dark?.62:.95,draw);
       }
       const H=(street?420:130)*px,mix=(from,to,p)=>from+(to-from)*p;
       for(const kind of ['rain','snow']){

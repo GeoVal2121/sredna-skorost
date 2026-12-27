@@ -478,13 +478,13 @@
       if(!v&&wideHour>=0){d=wideData;index=wideHour;v=sample(d,index,lon,lat);}
       if(v)return {point,d,index,mm:Math.max(v[2]||0,v[3]||0),kind:mode!=='wind'&&precipitationKind(d,index,lon,lat,v)};
     }
-    var parts=[],spatial=drawWind3D(visible&&function(lng,lat){
+    // From afar arrows tell the direction at a glance; close up the wind blows as gusts between the buildings.
+    var arrows=map.getZoom()<=14,parts=[],spatial=drawWind3D(visible&&function(lng,lat){
       var cell=forecastAt({lng:lng,lat:lat});
-      return cell&&{wind:windAt(cell.d,cell.index,lng,lat),gusts:mode!=='precip',kind:cell.kind,mm:cell.mm};
+      return cell&&{wind:windAt(cell.d,cell.index,lng,lat),gusts:mode!=='precip'&&!arrows,kind:cell.kind,mm:cell.mm};
     });
-    if(spatial)visible=false;
     var y0=150-Math.ceil((150+my)/gap)*gap;
-    for(var row=0,y=y0;visible&&mode!=='precip'&&y<box.height+my;row++,y+=gap)for(var col=0,x=startX;x<box.width+mx;col++,x+=gap){
+    for(var row=0,y=y0;visible&&(arrows||!spatial)&&mode!=='precip'&&y<box.height+my;row++,y+=gap)for(var col=0,x=startX;x<box.width+mx;col++,x+=gap){
       var phase=(col*.618+row*.414+.17)%1;
       var cell=at(x,y),w=cell&&windAt(cell.d,cell.index,cell.point.lng,cell.point.lat);
       if(w&&w.speed>=.5)parts.push({k:'w',lng:cell.point.lng,lat:cell.point.lat,dir:w.towards,dur:Math.max(.85,3.8-w.speed*.065),ph:phase});
@@ -492,7 +492,7 @@
     // Denser precipitation, independent of wind arrow spacing.
     gap=Math.max(60,gap/2);
     y0=150-Math.ceil((150+my)/gap)*gap;
-    for(row=0,y=y0;visible&&mode!=='wind'&&y<box.height+my;row++,y+=gap)for(col=0,x=gap/2-Math.ceil(mx/gap)*gap;x<box.width+mx;col++,x+=gap){
+    for(row=0,y=y0;visible&&!spatial&&mode!=='wind'&&y<box.height+my;row++,y+=gap)for(col=0,x=gap/2-Math.ceil(mx/gap)*gap;x<box.width+mx;col++,x+=gap){
       phase=(col*.618+row*.414+.17)%1;
       cell=at(x,y);
       // Narrow wet bands can pass between sample points. Keep the particles over the wet sample.
@@ -517,7 +517,7 @@
     if(!map.getLayer(wind3d.id))map.addLayer(wind3d.layer());
     return wind3d.update(read);
   }
-  // All rain, snow and wind particles for phones without WebGL2 share one canvas above the map. It follows the map every frame,
+  // Wind arrows, and all particles for phones without WebGL2, share one canvas above the map. It follows the map every frame,
   // which costs far less on phones than hundreds of animated markers.
   var fx={parts:[],canvas:null,raf:0};
   function fxCanvas(){
