@@ -185,10 +185,34 @@
   }
   var cameraSize = ["interpolate", ["linear"], ["zoom"], 5, 0.58, 8, 0.6, 14, 1];
   var endpointRadius = ["interpolate", ["linear"], ["zoom"], 6, 4, 12, 8, 16, 11];
-  var europeSource, tutorSource;
+  var europeSource, tutorSource, mapDrawn = false, abroad = false, names = [];
+  // A tile shows up only after the fonts for its names, 0.8 MB. On start the roads come first, the names right after.
+  function holdNames() {
+    if (mapDrawn) return;
+    map.getStyle().layers.forEach(function (l) {
+      if (l.type !== "symbol" || (l.layout || {}).visibility === "none") return;
+      names.push(l.id);
+      map.setLayoutProperty(l.id, "visibility", "none");
+    });
+  }
+  function mapIsDrawn() {
+    if (mapDrawn) return;
+    mapDrawn = true;
+    names.forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "visible"); });
+    map.once("idle", showAbroad);
+    setTimeout(showAbroad, 4000);
+  }
+  // Cameras and sections abroad weigh 0.7 MB. On start they wait for the map and its names.
+  function showAbroad() {
+    if (abroad) return;
+    abroad = true;
+    if (map.getSource("eu-camera-overview")) map.getSource("eu-camera-overview").setData("eu-cameras/overview.geojson");
+    updateEuropeCameras();
+    App.loadRoadCountries();
+  }
   function updateEuropeCameras() {
     var source = map.getSource("eu-average");
-    if (!source) return;
+    if (!source || !abroad) return;
     var visible = App.cfg.cams !== false;
     ["eu-average-road", "eu-average-endpoint", "eu-average-camera", "it-tutor-road", "eu-camera-overview", "eu-camera-border"].forEach(function (id) {
       if (map.getLayoutProperty(id, "visibility") !== (visible ? "visible" : "none"))
@@ -249,6 +273,24 @@
   }
 
   // MapLibre проектира широката лента върху платното и я стеснява в далечината.
+  // The ready-made styles draw roads as pale hairlines until about zoom 12.
+  // Yellow and amber, so the orange average-speed sections still stand out. [zoom, width, ...], colour
+  var ROAD_LOOK = {
+    motorway: { edge: [[5, 1.8, 7, 3.8, 10, 5.4, 14, 8.2, 20, 22], "#8a5a12", "#141b2c"], fill: [[5, 0.9, 7, 2.2, 10, 3.4, 14, 6, 20, 18], "#f7b32b", "#d8cba0"] },
+    trunk_primary: { edge: [[5, 1.2, 7, 2.6, 10, 4.2, 14, 7.6, 20, 22], "#9a7122"], fill: [[5, 0.5, 7, 1.4, 10, 2.6, 14, 5.5, 20, 18], "#ffdc5e"] },
+    secondary_tertiary: { edge: [[7, 0.4, 8, 1.6, 11, 3.2, 14, 5.6, 20, 17], "#a98d5a"], fill: [[7, 0, 8, 0.8, 11, 1.9, 14, 4, 20, 13], "#fff0ae"] },
+    major: { edge: [[10, 3.4, 14, 6.4, 20, 23], "", "#141b2c"], fill: [[10, 2, 14, 4.4, 20, 20], "", "#a9b5d6"] }
+  };
+  function strongRoads(layers) {
+    layers.forEach(function (layer) {
+      var match = /^(?:road|bridge|tunnel|highway)_(motorway|trunk_primary|secondary_tertiary|major)(_casing|_inner|_subtle)?$/.exec(layer.id);
+      if (!match || layer.type !== "line") return;
+      var paint, road = ROAD_LOOK[match[1]][match[2] === "_casing" ? "edge" : "fill"];
+      if (match[2] === "_subtle") paint = { "line-color": road[2], "line-opacity": 0.75, "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.8, 11, 2] };
+      else paint = { "line-color": road[isDark ? 2 : 1], "line-width": ["interpolate", ["linear"], ["zoom"]].concat(road[0]) };
+      Object.keys(paint).forEach(function (key) { layer.paint[key] = paint[key]; map.setPaintProperty(layer.id, key, paint[key]); });
+    });
+  }
   var wideRoute = false, roadWidths = [];
   function roadWidth3D(layer) {
     var match = /^(?:road|highway|bridge|tunnel)_(motorway|trunk_primary|major|secondary_tertiary|minor|street)(?:_inner|_casing)?$/.exec(layer.id);
@@ -405,9 +447,12 @@
     fallback = function () { return { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": isDark ? "#2b3550" : "#eef1f4" } }] }; };
     var fbTimer = setTimeout(function () { if (!ready) { offline = true; map.setStyle(fallback()); } }, 15000);
     map.on("error", function (e) { if (!ready && !offline && /styles\/(liberty|fiord)/.test(String(e && e.error && e.error.message))) { clearTimeout(fbTimer); offline = true; map.setStyle(fallback()); } });
+    map.once("load", mapIsDrawn);
+    setTimeout(mapIsDrawn, 6000);
     map.on("style.load", function () {
       addDarkBuildings();
       if (map.getSource("secs")) return;
+      holdNames();
       addRelief();
       addRoadNumbers();
       map.addSource("secs", { type: "geojson", tolerance: 0.03, maxzoom: 18, data: sectionsGeo(null) });
@@ -446,7 +491,7 @@
         attribution:'<a href="https://poliziadistato.it/articolo/51">Polstrada</a> · <a href="https://tutor.dynv6.net/">Портали: nesgo.sn</a> · <a href="https://www.openstreetmap.org/copyright">Път: © OSM</a>'});
       addBelow({id:"it-tutor-road",type:"line",source:"it-tutor",minzoom:5,
         filter:["!",["has","tracking"]],paint:{"line-color":"#e98217","line-width":4,"line-opacity":0.85}});
-      map.addSource("eu-camera-overview",{type:"geojson",data:"eu-cameras/overview.geojson"});
+      map.addSource("eu-camera-overview",{type:"geojson",data:abroad?"eu-cameras/overview.geojson":{type:"FeatureCollection",features:[]}});
       map.addLayer({id:"eu-camera-overview",type:"symbol",source:"eu-camera-overview",minzoom:5,maxzoom:8,filter:["!=",["get","border"],true],
         layout:{"icon-image":"cam","icon-size":cameraSize,"icon-padding":2}});
       map.addLayer({id:"eu-camera-border",type:"symbol",source:"eu-camera-overview",minzoom:5,maxzoom:8,
@@ -469,6 +514,7 @@
         addBelow({ id: source, type: "line", source: source, layout: { "line-cap": "round", "line-join": "round" },
           paint: { "line-color": "#4b8ef5", "line-width": 7 } });
       });
+      strongRoads(ls);
       roadWidths = ls.map(roadWidth3D).filter(Boolean);
       installBends(ls);
       wideRoute = false;
