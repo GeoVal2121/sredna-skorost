@@ -2,7 +2,7 @@
 // than drawing the air, so the air moves without redrawing the map. weather-zones.js hands over the forecast.
 (function(root){
   'use strict';
-  const EARTH=40075016.7,CELLS=32,GUSTS=45,STRANDS=16,STEPS=36,DROPS=4200;
+  const EARTH=40075016.7,CELLS=32,GUSTS=45,STRANDS=8,STEPS=36,DROPS=4200;
   const still=root.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   // The field holds wind to the east and north in km/h, then how densely rain and snow fall (0 to 1).
   const HEAD=`#version 300 es
@@ -13,15 +13,15 @@ vec4 hide(){a=0.;return vec4(2.,2.,2.,1.);}
 // Seen from straight above, height has no length: it leans up the screen instead, so rain still falls down.
 vec4 place(vec3 c){return M*vec4(c.xy+Lift*c.z,c.z*Tall+Base,1.);}
 `;
-  // A gust is a comet: many hair-thin strands meet in a bright head that leads the way, open behind it and melt away.
+  // A gust is a comet: a few hair-thin strands meet in a bright head that leads the way, open behind it and melt away.
   const GUST_V=HEAD+`uniform float Lo,Hi;float Bend,Len;
 float hash(float x){return fract(sin(x*91.7+s.w*47.3)*4375.5);}
-vec3 at(vec2 b,float u,float j,float fan){float side=j/7.5-1.,k=u/Len,w=s.w*6.283;
- float y=Len*Bend*sin(k*2.8+w)+side*U1*(5.+25.*fan+5.*sin(k*2.+w*2.))+U1*3.*sin(k*4.+j*.9+w);
+vec3 at(vec2 b,float u,float j,float fan){float side=j/3.5-1.,k=u/Len,w=s.w*6.283;
+ float y=Len*Bend*sin(k*2.8+w)+side*U1*(9.+34.*fan+5.*sin(k*2.+w*2.))+U1*3.*sin(k*4.+j*.9+w);
  return vec3(b+Dir*u+vec2(-Dir.y,Dir.x)*y,mix(Lo,Hi,s.z)+Len*.03*sin(k*3.+w)+U1*9.*fan*hash(j+4.));}
 void main(){vec2 b=(fract(s.xy+floor(T+s.w)*vec2(.37,.61)-A)-.5)*R;vec4 f=field(b);float v=min(Speed,70.);
  Len=(230.+2.6*v)*U1;Bend=mix(.12,.05,smoothstep(0.,.05,f.z+f.w));
- float p=fract(T+s.w),c=1.-abs(t.z/7.5-1.),l=Len*(.5+.6*hash(t.z+11.)),d=(p-.5)*(200.+15.8*v)*U1-Len*.3*hash(t.z+17.)-t.x*l;
+ float p=fract(T+s.w),c=1.-abs(t.z/3.5-1.),l=Len*(.5+.6*hash(t.z+11.)),d=(p-.5)*(200.+15.8*v)*U1-Len*.3*hash(t.z+17.)-t.x*l;
  vec4 P=place(at(b,d,t.z,pow(t.x,1.4))),Q=place(at(b,d+.02*l,t.z,pow(max(t.x-.02,0.),1.4))),O=place(vec3(0.));
  if(P.w<O.w*.12){gl_Position=hide();return;}
  vec2 n=normalize((Q.xy/Q.w-P.xy/P.w)*Px+1e-6);
@@ -200,9 +200,9 @@ precision mediump float;uniform vec4 C;in float a;in vec2 q;in float v;out vec4 
         const draw=()=>gl.drawElements(gl.TRIANGLES,above?this.hairs:this.hairs*2/3,gl.UNSIGNED_SHORT,0);
         // A tilted view reaches further, so fewer gusts fill it.
         // A faint mist, then the hairs. Light maps need a cool tint, or white disappears.
-        paint(this.gust,dark?8:9,dark?[.7,.85,1]:[.36,.54,.74],dark?.055:above?.1:.14,draw);
+        paint(this.gust,dark?8:9,dark?[.7,.85,1]:[.36,.54,.74],dark?.04:above?.05:.08,draw);
         // Grey buildings swallow pale hairs, so they get a deeper blue under them.
-        if(!dark)paint(this.gust,3,[.08,.34,.66],.85,draw);
+        if(!dark)paint(this.gust,2.4,[.08,.34,.66],.7,draw);
         paint(this.gust,1.1,dark?[.92,.97,1]:[1,1,1],dark?.62:.95,draw);
       }
       const H=(street?420:130)*px,mix=(from,to,p)=>from+(to-from)*p;
