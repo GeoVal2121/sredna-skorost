@@ -51,12 +51,12 @@ ctx.wideRoute=false;
 ctx.bendSource=null;
 
 // Full follow camera: slow travel and stop use the same interpolated course as the arrow.
-let camera, stopped=0;
+let camera, stopped=0, zooming=false;
 Object.assign(ctx,{follow:true,touching:false,hasHeading:true,car:{setLngLat(){return this},setRotation(){}},carEl:{style:{}},
   anim:{to:[42,23],lastFix:0},animPos:()=>({p:[42,23],h:90,t:1}),performance:{now:()=>0},
-  requestAnimationFrame:()=>1,raf:null,camBearing:null,window:{},userZoomUntil:0});
+  requestAnimationFrame:()=>1,raf:null,camBearing:null,window:{},userZoom:false});
 ctx.App.tracker=()=>({speed:6});
-ctx.map={getCanvas:()=>({clientHeight:750}),getPitch:()=>0,getZoom:()=>15,getBearing:()=>30,
+ctx.map={getCanvas:()=>({clientHeight:750}),getPitch:()=>0,getZoom:()=>15,isZooming:()=>zooming,getBearing:()=>30,
   getCenter:()=>({lat:42,lng:23}),getPadding:()=>({top:0,bottom:0}),
   jumpTo:o=>camera=o,stop:()=>stopped++};
 vm.runInContext(source.slice(source.indexOf('  function pad()'),source.indexOf('  var ROADS =')),ctx);
@@ -94,10 +94,12 @@ ctx.frame();assert.equal(camera.zoom,undefined,'stationary fixes with GPS drift 
 ctx.updateSettlement(null);ctx.updateSettlement(false,street);ctx.updateSettlement(false,[42.661,23.28]);
 ctx.frame();assert.equal(camera.zoom,undefined,'missing data resets exit confirmation');
 ctx.updateSettlement(false,[42.662,23.28]);ctx.frame();assert(camera.zoom<17,'leaving zooms out');
-ctx.userZoomUntil=Date.now()+20000;ctx.frame();assert.equal(camera.zoom,undefined,'manual zoom takes priority');
+ctx.userZoom=true;ctx.frame();assert.equal(camera.zoom,undefined,'manual zoom takes priority');
+zooming=true;camera=null;ctx.frame();assert.equal(camera,null,'following waits for the zoom buttons');zooming=false;
+assert(!/refollow/.test(source),'a map moved by hand stays there');
 
 vm.runInContext(source.slice(source.indexOf('  function roadAt('),source.indexOf('  function setRoute(')),ctx);
-ctx.ready=true;ctx.offline=false;ctx.userZoomUntil=0;
+ctx.ready=true;ctx.offline=false;ctx.userZoom=false;
 ctx.map.project=()=>({x:50,y:50});
 const feature=(sourceLayer,kind)=>({sourceLayer,properties:{class:kind}});
 let surroundings=[];

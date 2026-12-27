@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.27-1";
+  var APP_VERSION = "2026.12.27-2";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -277,9 +277,10 @@
     cfg.headUp = true; $("headUp").checked = true; store.set("cfg", cfg);
     if (window.SSMap) SSMap.follow();
   }
-  function start() {
+  // След връщане в приложението картата остава там, където е била оставена.
+  function start(resumed) {
     unlockAudio();
-    followTravel();
+    if (resumed !== true) followTravel();
     if (!("geolocation" in navigator)) { toast("Устройството няма GPS достъп."); return; }
     if (!window.isSecureContext) toast("GPS изисква HTTPS адрес.");
     watchId = navigator.geolocation.watchPosition(function (pos) {
@@ -320,7 +321,7 @@
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "hidden") { toBackground(); return; }
     applyTheme();
-    if (resumeGps) { resumeGps = false; start(); }
+    if (resumeGps) { resumeGps = false; start(true); }
   });
   window.addEventListener("pagehide", toBackground);
 
