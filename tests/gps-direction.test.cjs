@@ -74,7 +74,7 @@ for(let i=0;i<3;i++){
   assert.deepEqual(drawn['route-front'].at(-1),drawn.route[0]);
 }
 now+=1000;
-q.onFix({...fix(120,{heading:90,speed:40,t:sample+now}),lat:42+8/111320},east(120));
+q.onFix({...fix(120,{heading:90,speed:40,t:sample+now}),lat:42+25/111320},east(120));
 q.moveRouteFront(q.animPos(now+1000).p,now+1000);
 near(core.dist(east(120),drawn['route-front'][0].slice().reverse()),0);
 q.setRoute(null,false);
@@ -90,6 +90,16 @@ const candidate=q.roadSnap([42+7/111320,23],90,5);
 assert(candidate && core.dist(candidate.pt,[42+7/111320,23])<=5);
 const corner=[base,east(5),[42+30/111320,east(5)[1]]];
 near(q.along(corner,10).h,0);near(q.along([base,base,east(10)],0).h,90);
+// GPS that strays between buildings must not move a car to the parallel street, during the drive or at a light.
+const street=road([east(-300),east(300)]),parallel=road([[42+16/111320,east(-300)[1]],[42+16/111320,east(300)[1]]]);
+features=[street,parallel];q.reset();now=100000;
+const drive=(m,off,extra)=>{now+=1000;q.onFix({...fix(m,{heading:90,speed:10,t:sample+now,...extra}),lat:42+off/111320},null);return q.state().anim.to;};
+for(let i=0;i<4;i++)drive(i*10,0);
+assert(core.dist(drive(40,11),east(40))<0.1,'a stray fix keeps the car on its street');
+assert(core.dist(drive(40,11,{heading:null,speed:0}),east(40))<0.1,'waiting at a light keeps the car on its street');
+assert(core.dist(drive(50,16),[42+16/111320,east(50)[1]])<0.1,'a fix on the other street moves the car there');
+now+=61000;
+assert(core.dist(drive(60,12,{speed:1}),[42+12/111320,east(60)[1]])<0.1,'a walk after the drive stays on GPS');
 // A new fix beyond a bend must not pull the marker diagonally across the corner.
 features=[road(corner)];q.reset();now=0;
 q.onFix(fix(0,{heading:90,speed:5}),null);

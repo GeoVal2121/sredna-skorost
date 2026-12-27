@@ -832,7 +832,8 @@
     var t = l ? Math.max(0, Math.min(1, ((p[1] * k - ax) * dx + (p[0] - ay) * dy) / l)) : 0, q = [ay + t * dy, (ax + t * dx) / k];
     return { q: q, t: t, d: SSCore.dist(p, q) };
   }
-  function roadSnap(p, h, limit) {
+  // on: a point on the road travelled so far. Another road must be clearly nearer to take over.
+  function roadSnap(p, h, limit, on) {
     if (!ready || offline) return null;
     var c = map.project([p[1], p[0]]), best = null;
     // Include the GPS tolerance even when 30 screen pixels cover only a few metres.
@@ -845,12 +846,13 @@
       if (f.sourceLayer !== "transportation" || !ROADS[f.properties["class"]]) return;
       var g = f.geometry, lines = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
       lines.forEach(function (ll) {
-        var line = ll.map(function (x) { return [x[1], x[0]]; });
+        var line = ll.map(function (x) { return [x[1], x[0]]; }), stay = 0;
+        for (var n = 1; on && !stay && n < line.length; n++) if (proj(on, line[n - 1], line[n]).d < 1) stay = 10;
         for (var i = 1; i < line.length; i++) {
           var r = proj(p, line[i - 1], line[i]), pen = 0;
           if (r.d > (limit || 20)) continue;
           if (h != null) { var diff = Math.abs(((bearingDeg(line[i - 1], line[i]) - h) % 360 + 540) % 360 - 180); if (diff > 50 && diff < 130) continue; pen = Math.min(diff, 180 - diff) / 5; }
-          if (!best || r.d + pen < best.s) best = { s: r.d + pen, pt: r.q, line: line, i: i, t: r.t };
+          if (!best || r.d + pen - stay < best.s) best = { s: r.d + pen - stay, pt: r.q, line: line, i: i, t: r.t };
         }
       });
     });
@@ -864,6 +866,15 @@
     var fwd = h == null || Math.abs(((bearingDeg(a, b) - h) % 360 + 540) % 360 - 180) < 90;
     var rest = fwd ? sn.line.slice(sn.i) : sn.line.slice(0, sn.i).reverse();
     return rest.length ? [sn.pt].concat(rest) : null;
+  }
+  // Between tall buildings GPS strays 10 m and more while still reporting ±3 m. A car stays on its road through that,
+  // also at a traffic light. Three driving fixes tell a car from a walk; a minute of walking pace ends it.
+  var driveFixes = 0, drivenAt = 0, onRoad = null;
+  function driving(speed, t) {
+    if (!(t - drivenAt < 60000)) driveFixes = 0;
+    if (speed >= 4) driveFixes++;
+    if (speed >= 4 || driveFixes && speed < 0.7) drivenAt = t;
+    return driveFixes >= 3;
   }
   function onFix(fix, snap) {
     if (!map) return;
@@ -880,8 +891,13 @@
     // A walking or stationary fix can legitimately be beside the road.
     var tracker = App.tracker(), speed = fix.speed;
     if (speed == null && tracker.speedValid && tracker.speedEstimated) speed = tracker.speed / 3.6;
-    var canSnap = accurate && hasHeading && Number.isFinite(speed) && speed >= 2;
-    var snapLimit = Math.min(20, Math.max(5, fix.acc));
+    var inCar = accurate && Number.isFinite(speed) && driving(speed, fix.t);
+    var canSnap = accurate && hasHeading && Number.isFinite(speed) && (speed >= 2 || inCar);
+    var snapLimit = inCar ? 20 : Math.min(20, Math.max(5, fix.acc));
+    var sn = canSnap ? roadSnap(raw, hh, snapLimit, inCar ? onRoad : null) : null;
+    if (sn && SSCore.dist(raw, sn.pt) > snapLimit) sn = null;
+    // Far from the fix, the planned route counts only where the nearest road agrees with it.
+    if (snap && sn && SSCore.dist(raw, snap) > Math.max(5, fix.acc) && SSCore.dist(sn.pt, snap) > 6) snap = null;
     anim.onRoute = !!snap && accurate;
     if (anim.onRoute) trimRoute(snap);
     if (snap && canSnap && SSCore.dist(raw, snap) <= snapLimit) {
@@ -891,9 +907,9 @@
         snap = null; path = null;
       }
     } else snap = null;
-    var sn = !snap && canSnap ? roadSnap(raw, hh, snapLimit) : null;
-    if (sn && SSCore.dist(raw, sn.pt) > snapLimit) sn = null;
+    if (snap) sn = null;
     var p = snap || (sn ? sn.pt : raw);
+    onRoad = snap || sn ? p : null;
     if (!path) path = forwardPath(sn, hh, false);
     var stopped = Number.isFinite(fix.speed) && fix.speed < 0.7;
     if (path && path.length > 1 && !stopped && along(path, 0).h != null) heading = along(path, 0).h;
