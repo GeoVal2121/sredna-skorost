@@ -182,8 +182,8 @@ precision mediump float;uniform vec4 C;uniform float Star;in float a;in vec2 q;i
       for(const kind of ['rain','snow']){
         if(f.top[kind]<0)continue;
         // Whole regions stay readable with fewer particles.
-        const snow=kind==='snow',few=street?1:above&&!snow?.8:.4,p=power(f.top[kind]),n=Math.round(DROPS*density(f.top[kind],snow)*few),draw=n=>()=>gl.drawArrays(gl.TRIANGLES,0,n*6);
-        this[kind]+=dt*(snow?mix(34,58,p):mix(190,360,p))*px/H;
+        const snow=kind==='snow',few=street?1:snow?.4:.25,p=power(f.top[kind]),n=Math.round(DROPS*density(f.top[kind],snow)*few),draw=n=>()=>gl.drawArrays(gl.TRIANGLES,0,n*6);
+        this[kind]+=dt*(snow?mix(34,58,p):street?mix(190,360,p):mix(60,105,p))*px/H;
         const box=(prog,values)=>use(prog,Object.assign({H,Snow:snow?1:0,Few:few},values));
         if(snow){
           box(this.flake,{T:this.snow,Star:street?0:1});
@@ -199,9 +199,9 @@ precision mediump float;uniform vec4 C;uniform float Star;in float a;in vec2 q;i
           box(this.splash,{T:this.time*1.1,L:mix(5,8,p)*px,Up:0});paint(this.splash,1,water,.65,landed);
           gl.uniform1f(this.splash.u.Up,1);paint(this.splash,mix(2.8,4.2,p),dark?water:[.24,.36,.5],.8,landed);
         }
-        box(this.drop,{T:this.rain,L:mix(20,46,p)*(street?1:above?.8:.5)*px});
-        paint(this.drop,mix(.9,1.25,p)*(above?1.5:1),water,street?mix(.5,.62,p):.95,draw(n));
-        if(!dark)paint(this.drop,above?1:street?.5:.8,[1,1,1],street?.55:.9,draw(n));
+        box(this.drop,{T:this.rain,L:mix(20,46,p)*(street?1:.5)*px});
+        paint(this.drop,mix(.9,1.25,p)*(above?1.5:1),water,street?mix(.5,.62,p):.6,draw(n));
+        if(!dark)paint(this.drop,above?1:street?.5:.8,[1,1,1],street?.55:.6,draw(n));
       }
       gl.bindVertexArray(null);
       // The whole map is redrawn with every step, so 30 a second is enough; a moving map redraws itself.

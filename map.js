@@ -4,7 +4,7 @@
   var App = window.SSApp, $ = function (id) { return document.getElementById(id); };
   var map = null, ready = false, follow = true, car = null, carEl = null;
   var heading = 0, headingAnchor = null, hasHeading = false, lastActiveId = null, offline = false, handlers = false;
-  var routeLine = null, destMarker = null, touching = false, refollowT = null, userZoomUntil = 0, pressT = null, pressXY = null;
+  var routeLine = null, destMarker = null, touching = false, userZoom = false, pressT = null, pressXY = null;
   var selectedPitch = null, drivingPitch = 60;
   function targetPitch() { return selectedPitch == null ? (App.cfg.headUp ? drivingPitch : 0) : selectedPitch; }
   function roadZoom() { return targetPitch() > 25 ? 16.8 : 15; }
@@ -512,8 +512,7 @@
       });
       ready = true;
     });
-    // ръчно местене на картата спира следването
-    // местене с пръст спира следването за 8 сек.; мащабиране/въртене не го спират
+    // ръчно местене спира следването, докато не се натисне „Старт“ или ◎; мащабиране/въртене не го спират
     function refreshCameraView(){
       var source=map && map.getSource("cams");
       if(source)source.setData(camsGeo());
@@ -555,7 +554,7 @@
       showInfo(e, title, p.country === "Unassigned" ? "" : p.country, (p.limitKmh ? p.limitKmh + " км/ч · " : "") + "По данни от OpenStreetMap");
     });
     map.on("dragstart", function () { setFollow(false); });
-    map.on("zoomstart", function (e) { if (e.originalEvent) userZoomUntil = Date.now() + 20000; });
+    map.on("zoomstart", function (e) { if (e.originalEvent) userZoom = true; });
     var cv = map.getCanvasContainer();
     cv.addEventListener("touchstart", function (e) {
       touching = true; clearTimeout(pressT);
@@ -581,8 +580,7 @@
   }
 
   function setFollow(on) {
-    follow = on; if (on) touching = false; $("center").classList.toggle("off", !on); clearTimeout(refollowT);
-    if (!on) refollowT = setTimeout(function () { if (window.SSNav && SSNav.hasRoute() && !SSNav.active()) return; if (!touching) { setFollow(true); recenter(); } else setFollow(false); }, 8000);
+    follow = on; if (on) touching = userZoom = false; $("center").classList.toggle("off", !on);
   }
   function longPress(xy) {
     if (!window.SSNav) return;
@@ -752,13 +750,14 @@
     car.setLngLat([c.p[1], c.p[0]]).setRotation(c.h);
     if (anim.onRoute) moveRouteFront(c.p, now);
     carEl.style.opacity = anim.dr || anim.uncertain || !hasHeading ? "0.55" : "";
-    if (follow && !touching) {
+    // A jump would cancel the + and − buttons halfway.
+    if (follow && !touching && !(userZoom && map.isZooming())) {
       var up = App.cfg.headUp;
       // The marker heading is already interpolated; use the same angle for the camera.
       camBearing = up ? (hasHeading ? c.h : map.getBearing()) : 0;
       var opt = { center: [c.p[1], c.p[0]], bearing: camBearing, pitch: map.getPitch() + (targetPitch() - map.getPitch()) * 0.1, padding: pad() };
       var z = map.getZoom();
-      if (Date.now() > userZoomUntil) {
+      if (!userZoom) {
         var target = null;
         if (inSettlement !== null) target = inSettlement ? Math.max(z, 17) : roadZoom();
         else if (window.SSNav && SSNav.active()) {
@@ -944,7 +943,7 @@
     }
     if (line && fit && map) {
       var b = new maplibregl.LngLatBounds(); line.forEach(function (q) { b.extend([q[1], q[0]]); });
-      setFollow(false); clearTimeout(refollowT);
+      setFollow(false);
       map.fitBounds(b, { padding: { top: 90, bottom: 300, left: 40, right: 40 }, bearing: 0, pitch: 0, duration: 700 });
     }
   }
