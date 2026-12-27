@@ -508,16 +508,16 @@
     var count=spatial||{w:0,rain:0,snow:0};parts.forEach(function(q){count[q.k]++;});
     var c=fxCanvas();c.dataset.w=count.w;c.dataset.rain=count.rain;c.dataset.snow=count.snow;
   }
-  // Wind, rain and snow are drawn in space by wind3d.js. Returns null when a slow phone needs the flat particles.
+  // Wind, rain and snow are drawn in space by wind3d.js. Returns null only on phones without WebGL2, which get the flat particles.
   var wind3d;
   function drawWind3D(read){
     if(!root.SSWind3D||!map.getStyle())return null;
-    wind3d=wind3d||new root.SSWind3D(map,function(){if(active)zoneMarkers(markerTime);});
+    wind3d=wind3d||new root.SSWind3D(map);
     if(!read||!wind3d.usable()){wind3d.update(null);return null;}
-    if(!map.getLayer(wind3d.id))map.addLayer(wind3d);
-    return wind3d.failed?null:wind3d.update(read);
+    if(!map.getLayer(wind3d.id))map.addLayer(wind3d.layer());
+    return wind3d.update(read);
   }
-  // All rain, snow and wind particles for slow phones share one canvas above the map. It follows the map every frame,
+  // All rain, snow and wind particles for phones without WebGL2 share one canvas above the map. It follows the map every frame,
   // which costs far less on phones than hundreds of animated markers.
   var fx={parts:[],canvas:null,raf:0};
   function fxCanvas(){
@@ -793,12 +793,7 @@
     setInterval(function(){syncRadar();if(active&&!document.hidden&&!map.isMoving())syncAnimationGrid();},5000);
     function syncBearing(){document.body.style.setProperty('--weather-bearing',map.getBearing()+'deg');}
     syncBearing();map.on('rotate',syncBearing);map.on('zoom',syncForecastZoom);
-    // Moving air in 3D redraws the map all the time, and every redraw ends with "idle".
-    var settled=0;
-    map.on('idle',function(){
-      if(placesDirty)zoneMarkers(markerTime);
-      else if(performance.now()-settled>1000){settled=performance.now();settlePlaceLabels();}
-    });
+    map.on('idle',function(){if(placesDirty)zoneMarkers(markerTime);else settlePlaceLabels();});
     function updateView(){
       if(!active)return;
       if(forecastKey()!==gridKey){api.show(true,time,mode);return;}
@@ -806,7 +801,7 @@
       syncAnimationGrid();zoneMarkers(markerTime);
       loadRiskEvidence();
     }
-    map.on('moveend',function(){settled=0;updateView();});map.on('resize',updateView);
+    map.on('moveend',updateView);map.on('resize',updateView);
     map.on('move',function(){
       if(active&&fx.parts.length&&!fx.raf)fx.raf=requestAnimationFrame(fxFrame);
     });
