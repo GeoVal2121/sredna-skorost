@@ -185,27 +185,18 @@
   }
   var cameraSize = ["interpolate", ["linear"], ["zoom"], 5, 0.58, 8, 0.6, 14, 1];
   var endpointRadius = ["interpolate", ["linear"], ["zoom"], 6, 4, 12, 8, 16, 11];
-  var europeSource, tutorSource, mapDrawn = false, abroad = false, names = [];
-  // A tile shows up only after the fonts for its names, 0.8 MB. On start the roads come first, the names right after.
-  function holdNames() {
-    if (mapDrawn) return;
-    map.getStyle().layers.forEach(function (l) {
-      if (l.type !== "symbol" || (l.layout || {}).visibility === "none") return;
-      names.push(l.id);
-      map.setLayoutProperty(l.id, "visibility", "none");
-    });
-  }
+  var europeSource, tutorSource, mapDrawn = false, abroad = false;
   function mapIsDrawn() {
     if (mapDrawn) return;
     mapDrawn = true;
-    names.forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "visible"); });
     map.once("idle", showAbroad);
     setTimeout(showAbroad, 4000);
   }
-  // Cameras and sections abroad weigh 0.7 MB. On start they wait for the map and its names.
+  // Cameras and sections abroad weigh 0.7 MB. On start they wait for the map.
   function showAbroad() {
     if (abroad) return;
     abroad = true;
+    if (window.SSWeatherZones) SSWeatherZones.prepare();
     if (map.getSource("eu-camera-overview")) map.getSource("eu-camera-overview").setData("eu-cameras/overview.geojson");
     updateEuropeCameras();
     App.loadRoadCountries();
@@ -451,8 +442,9 @@
     setTimeout(mapIsDrawn, 6000);
     map.on("style.load", function () {
       addDarkBuildings();
+      // The phone draws the names with its own font. The ones of the style weigh 0.8 MB, and no tile shows before them.
+      map.setGlyphs(null);
       if (map.getSource("secs")) return;
-      holdNames();
       addRelief();
       addRoadNumbers();
       map.addSource("secs", { type: "geojson", tolerance: 0.03, maxzoom: 18, data: sectionsGeo(null) });

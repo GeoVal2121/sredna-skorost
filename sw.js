@@ -11,16 +11,14 @@ async function saveShell(response) {
   for (const request of await cache.keys())
     if (request.url !== home && !wanted.includes(request.url)) await cache.delete(request);
 }
-// The newest page when the network is quick; the stored one when it is slow or missing.
+// The stored page opens at once; the newest one is kept for the next start. app.js checks version.json and reloads for a new release.
 async function page(event) {
   const network = fetch(event.request);
   event.waitUntil(network.then(r => r.ok && !r.redirected ? saveShell(r.clone()) : null).catch(() => { }));
   const stored = await caches.match(home, { cacheName: shell });
   if (!stored) return network;
-  const fresh = network.then(r => r.ok ? r : stored, () => stored);
   // ?v= is the app reloading itself for a new release: wait for it.
-  if (/[?&]v=/.test(event.request.url)) return fresh;
-  return Promise.race([fresh, new Promise(resolve => setTimeout(resolve, 1500, stored))]);
+  return /[?&]v=/.test(event.request.url) ? network.then(r => r.ok ? r : stored, () => stored) : stored;
 }
 async function store(request, response) {
   if (response.status !== 200) return;
