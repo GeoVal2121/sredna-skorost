@@ -15,3 +15,9 @@ test('The service worker leaves limits, cameras, forecasts and the version to th
   assert(!handled('https://photon.komoot.io/api/?q=x'));assert(!handled(base+'app.js?v=1',{method:'POST'}));
   assert(handled(base+'app.js?v=1'));assert(handled(base+'?v=1',{mode:'navigate'}));assert(handled('https://tiles.openfreemap.org/planet'));assert(handled('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/6/36/23.png'));
 });
+test('The stored page opens without waiting for the network, except for a new release',async()=>{
+  const on={},base='https://sredna-skorost.netlify.app/',stored={stored:true};
+  vm.runInNewContext(read('sw.js').toString(),{URL,self:{location:base+'sw.js',addEventListener:(k,f)=>{on[k]=f;}},caches:{match:async()=>stored,open:async()=>({})},fetch:()=>new Promise(()=>{})});
+  const open=url=>{let answer;on.fetch({request:{url,method:'GET',mode:'navigate'},respondWith(r){answer=r;},waitUntil(){}});return Promise.race([answer,new Promise(r=>setTimeout(r,50,'waiting'))]);};
+  assert.equal(await open(base),stored);assert.equal(await open(base+'?v=2'),'waiting');
+});

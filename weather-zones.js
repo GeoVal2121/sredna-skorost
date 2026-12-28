@@ -407,7 +407,7 @@
     }
     fieldFrame=frame;fieldSource=source;fieldData=gridData;fieldLocal=data;
   }
-  var windMarkers=new Map(),wideData,wideKey='',requestedView='',wideTask,wideRetry=new Map();
+  var windMarkers=new Map(),wideData,wideKey='',requestedView='',wideTask,wideRetry=new Map(),preparing=false;
   function wideCoversCenter(){
     var c=map.getCenter(),g=wideData&&wideData.grid;
     return !!g&&c.lng>=g.west&&c.lng<=g.west+(g.cols-1)*g.step&&c.lat>=g.south&&c.lat<=g.south+(g.rows-1)*(g.stepY||g.step);
@@ -416,7 +416,7 @@
     var b=map.getBounds(),g=data?.grid;
     var covered=g&&b.getWest()>=g.west&&b.getEast()<=g.west+(g.cols-1)*g.step&&
       b.getSouth()>=g.south&&b.getNorth()<=g.south+(g.rows-1)*g.step;
-    var key=requestedView=active&&!covered?api.animationKey(b):'';
+    var key=requestedView=(active||preparing)&&!covered?api.animationKey(b):'';
     if(wideTask&&wideTask.key!==key){wideTask.controller.abort();wideTask=null;}
     wideRetry.forEach(function(until,k){if(until<=Date.now())wideRetry.delete(k);});
     if(!key||wideTask||wideRetry.has(key)||(wideKey===key&&wideData.model!=='met_no'&&Date.now()-wideData.generated<3600000))return;
@@ -439,7 +439,7 @@
         }
         wideData=d;wideKey=key;
         // Redrawing the field mid-pan stalls the gesture; moveend draws it straight away.
-        if(!map.isMoving())drawWind(data?data.times.indexOf(markerTime/1000):-1);
+        if(active&&!map.isMoving())drawWind(data?data.times.indexOf(markerTime/1000):-1);
       }).catch(function(){if(wideTask===task)wideRetry.set(key,Date.now()+60000);})
       .finally(function(){clearTimeout(timeout);if(wideTask===task)wideTask=null;});
   }
@@ -845,14 +845,27 @@
       if(d.type!=='FeatureCollection'||!d.grid||!Array.isArray(d.features)||d.features.length!==265||d.features.some(function(f){return !f.properties||!Array.isArray(f.properties.cells)||!f.properties.cells.length||f.properties.cells.some(function(i){return !Number.isInteger(i)||i<0||i>=288;})||!f.geometry||!['Polygon','MultiPolygon'].includes(f.geometry.type);}))throw new Error('Invalid municipalities');
       municipalities=d;municipalityFailed=false;riskData=null;render();
     }).catch(function(){municipalityFailed=true;render();status('Прогнозата е налична само без общински рискови зони.',false);}).finally(function(){municipalitiesPending=null;});
-    render();if(!active||data||pending)return;
+    render();if(!active||data)return;
     status('Зареждане на метеорологичните зони…',false);
-    pending=fetch('/.netlify/functions/weather-zones?'+key,{signal:AbortSignal.timeout(25000)}).then(function(r){if(!r.ok)throw new Error('Unavailable');return r.json();}).then(function(d){
+    load(key);
+  };
+  // Fetch the forecast for the opening view once the map is drawn, so that the button shows it at once.
+  api.prepare=function(){
+    var key=forecastKey();
+    if(active||data||pending||!key||navigator.connection?.saveData)return;
+    gridKey=key;load(key);
+    preparing=true;syncAnimationGrid();preparing=false;
+  };
+  function load(key){
+    if(pending)return;
+    function get(query,limit){return fetch('/.netlify/functions/weather-zones?'+query,{signal:AbortSignal.timeout(limit)}).then(function(r){if(!r.ok)throw new Error('Unavailable');return r.json();});}
+    // Everyone in a region shares one ready forecast. The place on the map matters only to the reserve, a local forecast.
+    pending=get(key.split('&')[0],9000).catch(function(){return get(key,25000);}).then(function(d){
       if(gridKey!==key)return;
       var bg=key.startsWith('v=5&'),region=key.split('&')[0],local=d.model==='met_no';
       var origin=local?key.split('area=')[1].split(',').map(n=>Number(n)/4):bg?[22,41.1]:region.slice(5).split(',').map(n=>Number(n)-.3);
       if(!d.grid||d.grid.west!==origin[0]||d.grid.south!==origin[1]||d.grid.step!==(local ? .25 : .3)||d.grid.cols!==(local?2:bg?24:23)||d.grid.rows!==(local?2:bg?12:13)||(!local&&d.model!==(bg?'icon_eu':'best_match'))||!validForecast(d))throw new Error('Invalid grid');
-      data=d;api.failed=false;if(api.onForecastLoaded)api.onForecastLoaded();render();
-    }).catch(function(){if(gridKey!==key)return;data=null;syncAnimationGrid();render();status('Метеорологичните зони са недостъпни.',true);}).finally(function(){if(gridKey===key)pending=null;});
-  };
+      data=d;api.failed=false;if(!active)return;if(api.onForecastLoaded)api.onForecastLoaded();render();
+    }).catch(function(){if(gridKey!==key)return;data=null;if(!active)return;syncAnimationGrid();render();status('Метеорологичните зони са недостъпни.',true);}).finally(function(){if(gridKey===key)pending=null;});
+  }
 })(typeof window!=='undefined'?window:globalThis);
