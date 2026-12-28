@@ -230,11 +230,10 @@ button:active{transform:scale(.97)}
   }
 }
 .rlim{width:54px;height:54px;font-size:21px;margin:0 0 4px}
-.camnear{position:absolute;left:0;bottom:calc(100% + 10px);width:92px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 6px;padding:8px 0 6px;border-radius:18px;background:#fff;color:#111;box-shadow:0 3px 12px #0005;white-space:nowrap}
-.camnear svg{width:36px;height:36px}.camnear rect{fill:#4b5b6d}
-.camnear b{order:1;width:100%;text-align:center;font-size:24px;line-height:1.15;font-weight:800;font-variant-numeric:tabular-nums}
-.camnear .limit{margin:0;width:36px;height:36px;border-width:4px;font-size:14px}
-html.dark .camnear{background:#26314f;color:#e8eaed}.camnear.over,html.dark .camnear.over{background:#b71c1c;color:#fff}.camnear.over rect{fill:#7f1010}
+.camnear{position:absolute;left:0;bottom:calc(100% + 10px);width:92px;height:92px;padding:8px;border-radius:50%;background:conic-gradient(var(--ring,#f59e0b) var(--left,100%),#3d4a6b 0);box-shadow:0 3px 12px #0005}
+.camnear div{height:100%;border-radius:50%;background:#26314f;color:#e8eaed;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.camnear svg{width:39px;height:22px;color:#c5cede}.camnear b{font-size:20px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.camnear.over{--ring:#ff3b3b}.camnear.over svg{color:#ff6b6b}
 /* дясна колона */
 .side{position:fixed;right:calc(var(--sr) + 10px);bottom:calc(var(--sb) + 86px);z-index:3;display:flex;flex-direction:column;gap:8px}
 .side button{width:50px;height:50px;padding:0;border-radius:50%;font-size:20px;display:grid;place-items:center;background:var(--panel);box-shadow:0 2px 8px #0003}
@@ -471,7 +470,7 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
 
 <div class="chips"><span class="chip" id="gps">GPS: изкл.</span><span class="chip" id="osm">…</span></div>
 
-<div class="spdw"><div class="spd" id="spdBox"><b id="spd">–</b><span>км/ч</span></div><div class="limit rlim" id="roadLim" hidden></div><div class="camnear" id="camNear" hidden><svg viewBox="0 0 40 40" role="img" aria-label="Камера за скорост"><rect width="40" height="40" rx="11"/><path d="M8 14h17a2 2 0 0 1 2 2v2l6-4v14l-6-4v2a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V16a2 2 0 0 1 2-2z" fill="#fff"/></svg><b id="camDist"></b><span class="limit" id="camLim"></span></div></div>
+<div class="spdw"><div class="spd" id="spdBox"><b id="spd">–</b><span>км/ч</span></div><div class="limit rlim" id="roadLim" hidden></div><div class="camnear" id="camNear" hidden><div><svg viewBox="4 11 32 18" role="img" aria-label="Камера за скорост"><path d="M8 13h17a3 3 0 0 1 3 3v2l7-4.5v13L28 22v2a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3z" fill="currentColor"/></svg><b id="camDist"></b></div></div></div>
 
 <div class="side">
   <button id="weatherToggle" type="button" aria-label="Време и предупреждения" title="Време и предупреждения" aria-pressed="false" aria-controls="weatherMenu weatherPanel" aria-haspopup="menu" aria-expanded="false"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><g stroke="#e8a317" stroke-width="1.7" stroke-linecap="round"><circle cx="21" cy="11" r="5" fill="#ffd45d"/><path d="M21 2v2m0 14v2M12 11h2m14 0h2M14.6 4.6 16 6m10 10 1.4 1.4M27.4 4.6 26 6"/></g><path d="M9 25a5.5 5.5 0 0 1-1-10.9 7 7 0 0 1 13-1.1 6 6 0 1 1 2 12Z" fill="var(--panel)" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><img class="night-weather" src="lib/weather-icons/color/partly-cloudy-night.svg?v=2" width="30" height="30" alt=""></button>
@@ -608,29 +607,29 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
 <div class="toast" id="toast"></div>
 
 </div>
-<script defer src="install.js?v=2026.12.28-2"></script>
-<script defer src="viewport.js?v=2026.12.28-2"></script>
-<script defer src="towns.js?v=2026.12.28-2"></script>
-<script defer src="data.js?v=2026.12.28-2"></script>
+<script defer src="install.js?v=2026.12.28-3"></script>
+<script defer src="viewport.js?v=2026.12.28-3"></script>
+<script defer src="towns.js?v=2026.12.28-3"></script>
+<script defer src="data.js?v=2026.12.28-3"></script>
 <!-- Half a megabyte that only speed limits abroad need: app.js loads it after the map. -->
 <link id="roadCountries" rel="late" href="road-countries.js?v=f6192c262669">
-<script defer src="roadlim.js?v=2026.12.28-2"></script>
+<script defer src="roadlim.js?v=2026.12.28-3"></script>
 <script defer src="eu-cameras.js?v=7e14e43e981c"></script>
-<script defer src="cameras.js?v=2026.12.28-2"></script>
-<script defer src="geometry.js?v=2026.12.28-2"></script>
-<script defer src="direction-geometry.js?v=2026.12.28-2"></script>
+<script defer src="cameras.js?v=2026.12.28-3"></script>
+<script defer src="geometry.js?v=2026.12.28-3"></script>
+<script defer src="direction-geometry.js?v=2026.12.28-3"></script>
 <script defer src="eu-tracks.js?v=c55744dad6e9"></script>
-<script defer src="core.js?v=2026.12.28-2"></script>
-<script defer src="app.js?v=2026.12.28-2"></script>
-<script defer src="reports.js?v=2026.12.28-2"></script>
+<script defer src="core.js?v=2026.12.28-3"></script>
+<script defer src="app.js?v=2026.12.28-3"></script>
+<script defer src="reports.js?v=2026.12.28-3"></script>
 <script defer src="lib/maplibre-gl.js?v=45a9b07a9189"></script>
-<script defer src="wind3d.js?v=2026.12.28-2"></script>
-<script defer src="weather-zones.js?v=2026.12.28-2"></script>
-<script defer src="weather.js?v=2026.12.28-2"></script>
-<script defer src="google-driving.js?v=2026.12.28-2"></script>
-<script defer src="map.js?v=2026.12.28-2"></script>
-<script defer src="navcore.js?v=2026.12.28-2"></script>
-<script defer src="nav.js?v=2026.12.28-2"></script>
+<script defer src="wind3d.js?v=2026.12.28-3"></script>
+<script defer src="weather-zones.js?v=2026.12.28-3"></script>
+<script defer src="weather.js?v=2026.12.28-3"></script>
+<script defer src="google-driving.js?v=2026.12.28-3"></script>
+<script defer src="map.js?v=2026.12.28-3"></script>
+<script defer src="navcore.js?v=2026.12.28-3"></script>
+<script defer src="nav.js?v=2026.12.28-3"></script>
 <script defer src="feed-areas.js?v=4a3f3075344c"></script>
 </body>
 </html>
