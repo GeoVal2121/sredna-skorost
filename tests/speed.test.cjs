@@ -140,8 +140,8 @@ for(const speed of [90,91,92,91,90,91]){
   field.roadLimit({t:Date.now()});
   assert.equal(element('spdBox').classes.has('limover'),speed>90);
 }
-assert.equal(messages.length,2);
+assert.equal(messages.length,0,'speeding must not cover the map with a text box');
 assert.equal(words.length,2);
-assert.match(messages[0],/91.*90/);
+assert.match(words[0],/91.*90/);
 field.roadLimit({t:Date.now()-4000});
 assert(!element('spdBox').classes.has('limover'));
