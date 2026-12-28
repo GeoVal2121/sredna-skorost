@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.28-3";
+  var APP_VERSION = "2026.12.28-4";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -155,11 +155,10 @@
 
   // Камерата пред нас: иконка и разстояние над скоростомера, докато я подминем.
   function showCam() {
-    var a = cfg.cams && camWatch.ahead, lim = a && a.cam[2];
+    var a = cfg.cams && camWatch.ahead;
     $("camNear").hidden = !a; if (!a) return;
     $("camDist").textContent = Math.max(10, Math.round(a.dist / 10) * 10) + " м";
     $("camNear").style.setProperty("--left", a.dist / 8 + "%"); // пръстенът е пълен на 800 м
-    $("camNear").classList.toggle("over", !!lim && tracker.speedValid && r0(tracker.speed) > lim);
   }
 
   // ---------- ограничение на пътя ----------
