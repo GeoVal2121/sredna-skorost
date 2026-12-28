@@ -43,7 +43,8 @@
     }
     return { type: "FeatureCollection", features: f };
   }
-  function sectionsGeo(activeId) {
+  // quick: the plain line while the map starts. From afar it looks the same, and smoothing all sections holds a slow phone.
+  function sectionsGeo(activeId, quick) {
     var m = App.model(), f = [];
     m.sections.forEach(function (s) {
       var act = s.id === activeId, idx = parseInt(s.id, 10);
@@ -53,9 +54,9 @@
       if (!coords) {
         coords = enc ? SSCore.decodePolyline(enc).map(function (q) { return [q[1], q[0]]; })
           : [[m.points[s.fromKey].p[1], m.points[s.fromKey].p[0]], [m.points[s.toKey].p[1], m.points[s.toKey].p[0]]];
-        coords = smoothBends(coords);
+        if (!quick) coords = smoothBends(coords);
         if (enc && !directional && s.id.endsWith("r")) coords.reverse();
-        geoCache[s.id] = coords;
+        if (!quick) geoCache[s.id] = coords;
       }
       f.push({ type: "Feature", geometry: { type: "LineString", coordinates: coords },
         properties: { id: s.id, shared: directional ? 0 : 1, act: act ? 1 : 0, name: s.roadName + ": " + s.from + " → " + s.to, L: s.L, limit: s.limit, up: s.upcoming ? 1 : 0 } });
@@ -143,7 +144,7 @@
     }
     if (!map || !map.getSource("measure")) return;
     var ids = result.sections.map(function (s) { return s.id; });
-    map.getSource("measure").setData({ type: "FeatureCollection", features: sectionsGeo(null).features.filter(function (f) { return ids.indexOf(f.properties.id) >= 0; }) });
+    map.getSource("measure").setData({ type: "FeatureCollection", features: ids.length ? sectionsGeo(null).features.filter(function (f) { return ids.indexOf(f.properties.id) >= 0; }) : [] });
     map.setPaintProperty("pts", "circle-stroke-color", ["case", ["in", ["get", "key"], ["literal", result.points]], "#7c3aed", "#fff"]);
     map.setPaintProperty("pts", "circle-stroke-width", ["case", ["in", ["get", "key"], ["literal", result.points]], 4, 2.5]);
   }
@@ -185,17 +186,31 @@
   }
   var cameraSize = ["interpolate", ["linear"], ["zoom"], 5, 0.58, 8, 0.6, 14, 1];
   var endpointRadius = ["interpolate", ["linear"], ["zoom"], 6, 4, 12, 8, 16, 11];
-  var europeSource, tutorSource, mapDrawn = false, abroad = false;
+  var europeSource, tutorSource, mapDrawn = false, abroad = false, names = [];
+  // The letters take a slow phone longer than the roads. On start the roads come first, the names right after.
+  function holdNames() {
+    if (mapDrawn) return;
+    map.getStyle().layers.forEach(function (l) {
+      if (l.type !== "symbol" || (l.layout || {}).visibility === "none") return;
+      names.push(l.id);
+      map.setLayoutProperty(l.id, "visibility", "none");
+    });
+  }
   function mapIsDrawn() {
     if (mapDrawn) return;
     mapDrawn = true;
+    names.forEach(function (id) { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "visible"); });
     map.once("idle", showAbroad);
     setTimeout(showAbroad, 4000);
   }
-  // Cameras and sections abroad weigh 0.7 MB. On start they wait for the map.
+  function smoothSections() {
+    map.getSource("secs")?.setData(sectionsGeo(lastActiveId));
+  }
+  // Cameras and sections abroad weigh 0.7 MB. On start they wait for the map and its names.
   function showAbroad() {
     if (abroad) return;
     abroad = true;
+    smoothSections();
     if (window.SSWeatherZones) SSWeatherZones.prepare();
     if (map.getSource("eu-camera-overview")) map.getSource("eu-camera-overview").setData("eu-cameras/overview.geojson");
     updateEuropeCameras();
@@ -402,6 +417,8 @@
     try {
       map = new maplibregl.Map({
         container: "map", style: styleUrl(App.isDark()),
+        // The styles are ready-made; checking them for mistakes on every start holds a slow phone for half a second.
+        validateStyle: false,
         center: [25.4, 42.7], zoom: 6.2, attributionControl: false, maxPitch: drivingPitch,
         // Phones with 3x screens would otherwise draw 2.25x more pixels on every frame of a pan.
         pixelRatio: Math.min(window.devicePixelRatio || 1, 2)
@@ -438,16 +455,20 @@
     fallback = function () { return { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": isDark ? "#2b3550" : "#eef1f4" } }] }; };
     var fbTimer = setTimeout(function () { if (!ready) { offline = true; map.setStyle(fallback()); } }, 15000);
     map.on("error", function (e) { if (!ready && !offline && /styles\/(liberty|fiord)/.test(String(e && e.error && e.error.message))) { clearTimeout(fbTimer); offline = true; map.setStyle(fallback()); } });
+    // When the last piece arrives between two frames, MapLibre draws no further one and never reports "load" or "idle":
+    // the names, the relief and the forecast then sat waiting for the timers below. Ask for that frame until all have started.
+    var wake = setInterval(function () { if (abroad) clearInterval(wake); else if (map.loaded()) map.triggerRepaint(); }, 100);
     map.once("load", mapIsDrawn);
     setTimeout(mapIsDrawn, 6000);
     map.on("style.load", function () {
       addDarkBuildings();
-      // The phone draws the names with its own font. The ones of the style weigh 0.8 MB, and no tile shows before them.
+      // The phone draws the names with its own font. The ones of the style weigh 0.8 MB.
       map.setGlyphs(null);
       if (map.getSource("secs")) return;
+      holdNames();
       addRelief();
       addRoadNumbers();
-      map.addSource("secs", { type: "geojson", tolerance: 0.03, maxzoom: 18, data: sectionsGeo(null) });
+      map.addSource("secs", { type: "geojson", tolerance: 0.03, maxzoom: 18, data: sectionsGeo(null, !mapDrawn) });
       map.addSource("pts", { type: "geojson", data: pointsGeo() });
       map.addSource("route", { type: "geojson", tolerance: 0.03, maxzoom: 18, data: routeGeo(routeSplit) });
       map.addSource("route-front", { type: "geojson", tolerance: 0.03, maxzoom: 18, data: frontGeo() });
