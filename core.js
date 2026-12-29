@@ -338,20 +338,23 @@
       x = Math.cos(rad(a[0])) * Math.sin(rad(b[0])) - Math.sin(rad(a[0])) * Math.cos(rad(b[0])) * Math.cos(rad(b[1] - a[1]));
     return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
   }
-  function CamWatch(cams) { this.cams = cams || []; this.said = {}; this.last = null; this.heading = null; }
+  function CamWatch(cams) { this.cams = cams || []; this.said = {}; this.last = null; this.heading = null; this.ahead = null; }
+  // ahead: най-близката камера пред нас { cam, dist, id } или null, след всяко feed
   // fix: { p:[lat,lon], t (ms), speed (км/ч), heading (°|null) }
   CamWatch.prototype.feed = function (fix) {
     var ev = [], self = this, p = fix.p;
     if (fix.heading != null && !isNaN(fix.heading) && fix.speed > 5) this.heading = fix.heading;
     else if (this.last && dist(this.last, p) > 15) this.heading = bearing(this.last, p);
     if (!this.last || dist(this.last, p) > 15) this.last = p;
+    var shown = this.ahead && this.ahead.id; this.ahead = null;
     if (this.heading == null) return ev;
-    var far = fix.speed > 80 ? 800 : 450;
     this.cams.forEach(function (c, i) {
-      var d = dist(p, [c[0], c[1]]); if (d > far) return;
+      var d = dist(p, [c[0], c[1]]); if (d > 800) return;
       var diff = Math.abs(((bearing(p, [c[0], c[1]]) - self.heading + 540) % 360) - 180);
-      if (diff > 40 && d > 40) return; // камерата не е пред нас
       if (c[5]) i = 'osm-' + c[5];
+      // показаната остава и в завой, докато не я подминем
+      if (diff < (d < 40 ? 90 : i === shown ? 70 : 40) && (!self.ahead || d < self.ahead.dist)) self.ahead = { cam: c, dist: d, id: i };
+      if (diff > 40 && d > 40) return; // камерата не е пред нас
       var s = self.said[i] || (self.said[i] = { t: -1e12 });
       if (fix.t - s.t > 600000) { s.t = fix.t; s.over = false; ev.push({ type: "cam", cam: c, dist: d }); }
       if (c[2] && fix.speed > c[2] + 2 && d < 350 && !s.over) { s.over = true; ev.push({ type: "camOver", cam: c, dist: d, speed: fix.speed }); }

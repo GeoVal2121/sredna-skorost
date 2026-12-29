@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.28-1";
+  var APP_VERSION = "2026.12.29-1";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -148,10 +148,17 @@
     var lim = e.cam[2];
     if (e.type === "cam") {
       say("Камера за скорост след " + kmText(Math.max(100, e.dist)) + "." + (lim ? " Ограничение " + lim + "." : ""), false, "Speed camera in " + SSNavCore.distSpeech(Math.max(100,e.dist),true) + "." + (lim ? " Speed limit " + lim + " kilometers per hour." : ""));
-      toast("Камера за скорост" + (lim ? " · " + lim + " км/ч" : "") + " · " + e.cam[3]);
     } else if (e.type === "camOver") {
       beep(2); say("Намалете. Ограничение " + lim + ".", true, "Slow down. Speed camera limit " + lim + " kilometers per hour.");
     }
+  }
+
+  // Камерата пред нас: иконка и разстояние над скоростомера, докато я подминем.
+  function showCam() {
+    var a = cfg.cams && camWatch.ahead;
+    $("camNear").hidden = !a; if (!a) return;
+    $("camDist").textContent = Math.max(10, Math.round(a.dist / 10) * 10) + " м";
+    $("camNear").style.setProperty("--left", a.dist / 8 + "%"); // пръстенът е пълен на 800 м
   }
 
   // ---------- ограничение на пътя ----------
@@ -159,7 +166,7 @@
   var warnedRoadLimit = null;
   function clearRoadWarning() {
     warnedRoadLimit = null;
-    $("roadLim").hidden = true;
+    $("roadLim").hidden = $("camNear").hidden = true;
     if (window.SSRoadLim) SSRoadLim.reset();
     $("spdBox").classList.remove("limover");
   }
@@ -263,6 +270,7 @@
     if (!demoTimer && store.get("run", 0) && Date.now() - store.get("run", 0) > 60e3) store.set("run", Date.now());
     if (cfg.cams) camWatch.cams = (window.SS_CAMS||[]).concat(window.euCamerasIn(fix.lon-.06,fix.lat-.015,fix.lon+.06,fix.lat+.015));
     if (cfg.cams) camWatch.feed({ p: [fix.lat, fix.lon], t: fix.t, speed: tracker.speed, heading: fix.heading }).forEach(onCam);
+    showCam();
     render(fix.t);
     roadLimit(fix);
     if (!demoTimer && cfg.voice && englishVoice() && window.SSWeather && SSWeather.announceAt) SSWeather.announceAt([fix.lon,fix.lat]);
@@ -460,7 +468,7 @@
   $("margin").value = String(cfg.margin); $("voice").checked = cfg.voice; $("beep").checked = cfg.beep; $("headUp").checked = cfg.headUp; $("camsOn").checked = cfg.cams;
   $("roadLimOn").checked = cfg.roadLim;
   $("roadLimOn").onchange = function () { cfg.roadLim = this.checked; store.set("cfg", cfg); if (!cfg.roadLim) { $("roadLim").hidden = true; clearRoadWarning(); } };
-  $("camsOn").onchange = function () { cfg.cams = this.checked; store.set("cfg", cfg); if (window.SSMap) SSMap.refresh(); };
+  $("camsOn").onchange = function () { cfg.cams = this.checked; store.set("cfg", cfg); showCam(); if (window.SSMap) SSMap.refresh(); };
   $("headUp").onchange = function () { cfg.headUp = this.checked; store.set("cfg", cfg); if (window.SSMap) SSMap.recenter(); };
   $("margin").onchange = function () { cfg.margin = +this.value; tracker.margin = cfg.margin; store.set("cfg", cfg); };
   $("voice").onchange = function () { cfg.voice = this.checked; store.set("cfg", cfg); };
