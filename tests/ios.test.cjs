@@ -26,3 +26,13 @@ test('GPS that went silent is asked for again every 15 seconds, not before the f
   c.lastFix={t:60000};now=70000;tick();assert.equal(watches,0);now=76000;tick();assert.equal(watches,1);
   now=77000;tick();now=90000;tick();assert.equal(watches,1);now=92000;tick();assert.equal(watches,2);assert.equal(cleared,2);
 });
+test('A refused location is tried once more, then tracking stops and the guide opens',()=>{
+  const els={},$=id=>els[id]??={open:false,showModal(){this.open=true;}},watches=[],timers=[];let stops=0;
+  const c=vm.createContext({$,watchId:null,Date,Number,store:{set(){}},onFix(){},setTimeout:f=>timers.push(f),navigator:{userAgent:'iPhone',geolocation:{clearWatch(){},watchPosition(ok,bad){watches.push(bad);return watches.length;}}},stop(){stops++;c.watchId=null;}});
+  vm.runInContext(cut('  var watchedAt = 0;','  function stop()'),c);
+  c.watchGps();watches[0]({code:1});assert.equal(stops,0);timers.shift()();assert.equal(watches.length,2);
+  watches[0]({code:1});assert.equal(stops,0);
+  watches[1]({code:1});assert.equal(stops,1);assert(els.gpsHelp.open);assert.equal(els.gpsHelpIos.hidden,false);assert.equal(els.gps.textContent,'GPS: отказан');
+  c.watchGps();watches[2]({code:1});c.watchId=null;timers.shift()();assert.equal(watches.length,3);
+  c.watchGps();watches[3]({code:3});assert.equal(stops,1);
+});

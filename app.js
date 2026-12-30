@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.30-9";
+  var APP_VERSION = "2026.12.30-10";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -307,16 +307,27 @@
     $("idle").hidden = !!tracker.active; $("nearest").textContent = "Търся GPS сигнал…";
   }
   var watchedAt = 0;
-  function watchGps() {
+  function watchGps(again) {
     watchedAt = Date.now();
-    watchId = navigator.geolocation.watchPosition(function (pos) {
+    var id = watchId = navigator.geolocation.watchPosition(function (pos) {
       var c = pos.coords;
       onFix({ lat: c.latitude, lon: c.longitude, t: pos.timestamp, speed: c.speed, acc: c.accuracy, heading: c.heading,
         altitude: Number.isFinite(c.altitudeAccuracy) && c.altitudeAccuracy <= 50 ? c.altitude : null });
     }, function (err) {
-      var g = $("gps"); g.className = "chip bad";
+      if (id !== watchId) return;
+      var g = $("gps");
+      if (err.code === 1) {
+        // iPhone понякога отказва веднага, въпреки че достъпът е разрешен: втори опит, после упътване
+        navigator.geolocation.clearWatch(id);
+        if (!again) { setTimeout(function () { if (watchId === id) watchGps(true); }, 1000); return; }
+        stop(); store.set("run", null);
+        $("nearest").textContent = "Натисни „Старт“, за да започне следенето.";
+        var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        $("gpsHelpIos").hidden = !ios; $("gpsHelpOther").hidden = ios;
+        if (!$("gpsHelp").open) $("gpsHelp").showModal();
+      }
+      g.className = "chip bad";
       g.textContent = err.code === 1 ? "GPS: отказан" : "GPS: няма сигнал";
-      if (err.code === 1) toast("Разреши достъп до местоположението в настройките на браузъра.");
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
   }
   function stop() {
