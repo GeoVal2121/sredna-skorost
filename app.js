@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.30-4";
+  var APP_VERSION = "2026.12.30-6";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -223,6 +223,7 @@
     savedId = a ? a.sec.id : null;
   }
 
+  var steady = new SSCore.Steady();
   function onFix(fix) {
     var g = $("gps"), previous = tracker.last;
     if (!Number.isFinite(fix.lat) || Math.abs(fix.lat) > 90 || !Number.isFinite(fix.lon) || Math.abs(fix.lon) > 180 ||
@@ -274,8 +275,8 @@
     render(fix.t);
     roadLimit(fix);
     if (!demoTimer && cfg.voice && englishVoice() && window.SSWeather && SSWeather.announceAt) SSWeather.announceAt([fix.lon,fix.lat]);
-    var snap = window.SSNav ? SSNav.onFix(fix) : null;
-    if (window.SSMap) SSMap.onFix(fix, snap);
+    var shown = demoTimer ? fix : steady.feed(fix), snap = window.SSNav ? SSNav.onFix(shown) : null;
+    if (window.SSMap) SSMap.onFix(shown, snap);
     var g = $("gps");
     g.textContent = "GPS ±" + r0(fix.acc || 0) + " м";
     g.className = "chip " + ((fix.acc || 0) <= 30 ? "ok" : (fix.acc || 0) > 100 ? "bad" : "");

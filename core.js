@@ -385,6 +385,41 @@
     return Math.asin(Math.sin(rad(lat)) * Math.sin(dec) + Math.cos(rad(lat)) * Math.cos(dec) * Math.cos(H)) * 180 / Math.PI;
   }
 
-  var api = { addEuropeanSections: addEuropeanSections, measureSections: measureSections, sunAlt: sunAlt, CamWatch: CamWatch, bearing: bearing, decodePolyline: decodePolyline, dist: dist, buildModel: buildModel, applyOverrides: applyOverrides, project: project, Tracker: Tracker };
+  // Where the arrow belongs, given fixes that scatter around the truth (a Kalman filter). Speed and course from GPS are far
+  // steadier than its position, so they carry the point forward and each fix only pulls it, the harder the more accurate it is.
+  // Measurements of average speed keep using the untouched fixes.
+  function Steady() { this.p = null; }
+  Steady.prototype.feed = function (fix) {
+    var raw = [fix.lat, fix.lon], noise = Math.pow(Math.max(5, fix.acc), 2), dt = this.p ? (fix.t - this.t) / 1000 : 0;
+    var known = Number.isFinite(fix.speed), course = known && fix.speed >= 1 && Number.isFinite(fix.heading) ? fix.heading : null;
+    // A weak fix carries no speed. For a few seconds the last measured one still holds.
+    if (!known && fix.acc > 30 && dt > 0 && fix.t - this.seen <= 3000) fix = Object.assign({}, fix, { speed: this.v, heading: this.course });
+    else { this.v = known ? fix.speed : null; this.seen = fix.t; }
+    if (!(dt > 0 && dt <= 10)) return this.start(raw, noise, fix, course);
+    var v = Number.isFinite(fix.speed) ? fix.speed : null, way = course != null ? course : fix.acc > 30 && v >= 1 ? this.course : null, p = this.p;
+    if (way != null && v != null) {
+      // Halfway between the old and the new course, so bends are followed.
+      var turn = this.course == null ? 0 : ((way - this.course + 540) % 360) - 180, r = (way - turn / 2) * Math.PI / 180, d = v * dt;
+      p = [p[0] + d * Math.cos(r) / 111320, p[1] + d * Math.sin(r) / (111320 * Math.cos(p[0] * Math.PI / 180))];
+    }
+    // How far the truth may have strayed from the prediction meanwhile.
+    this.var += Math.pow(v == null ? 3 : way != null ? 1 + 0.05 * v : Math.max(0.3, v), 2) * dt;
+    // One impossible fix is ignored; the third in a row means that the prediction is wrong.
+    if (dist(p, raw) > 3 * Math.sqrt(this.var + noise)) { if (++this.missed >= 3) return this.start(raw, noise, fix, course); }
+    else {
+      var pull = this.var / (this.var + noise);
+      p = [p[0] + (raw[0] - p[0]) * pull, p[1] + (raw[1] - p[1]) * pull];
+      this.var *= 1 - pull; this.missed = 0;
+    }
+    if (way != null) this.course = way;
+    return this.show(p, fix);
+  };
+  Steady.prototype.start = function (raw, noise, fix, course) { this.var = noise; this.missed = 0; this.course = course; return this.show(raw, fix); };
+  Steady.prototype.show = function (p, fix) {
+    this.p = p; this.t = fix.t;
+    return Object.assign({}, fix, { lat: p[0], lon: p[1], acc: Math.min(fix.acc, Math.max(5, Math.sqrt(this.var))) });
+  };
+
+  var api = { Steady: Steady, addEuropeanSections: addEuropeanSections, measureSections: measureSections, sunAlt: sunAlt, CamWatch: CamWatch, bearing: bearing, decodePolyline: decodePolyline, dist: dist, buildModel: buildModel, applyOverrides: applyOverrides, project: project, Tracker: Tracker };
   if (typeof module !== "undefined") module.exports = api; else root.SSCore = api;
 })(this);

@@ -19,7 +19,7 @@ vec4 place(vec3 c){return M*vec4(c.xy+Lift*c.z,c.z*Tall+Base,1.);}
 float hash(float x){return fract(sin(x*91.7+s.w*47.3)*4375.5);}
 vec3 at(vec2 b,float d,float u){return vec3(b+Dir*(d+(u-.5)*Len)+vec2(-Dir.y,Dir.x)*Bow*Len*2.*u*(1.-u),mix(Lo,Hi,s.z));}
 void main(){vec2 b=(fract(s.xy+floor(T+s.w)*vec2(.37,.61)-A)-.5)*R;field(b);float v=min(Speed,70.),p=fract(T+s.w),u=t.x;
- float here=smoothstep(0.,.02,mix(.13,1.,pow(clamp((v-5.)/50.,0.,1.),.8))*Fill-t.z)*smoothstep(.5,1.5,Speed);
+ float here=smoothstep(0.,.02,mix(.2,1.,pow(clamp((v-5.)/50.,0.,1.),.8))*Fill-t.z)*smoothstep(.5,1.5,Speed);
  Len=(87.+2.85*v)*U1;Bow=(hash(1.)-.5)*.27;
  float d=(p-.5)*(110.+17.6*v)*U1;
  vec4 P=place(at(b,d,u)),Q=place(at(b,d,u+.02)),O=place(vec3(0.));
@@ -27,7 +27,7 @@ void main(){vec2 b=(fract(s.xy+floor(T+s.w)*vec2(.37,.61)-A)-.5)*R;field(b);floa
  vec2 n=normalize((Q.xy/Q.w-P.xy/P.w)*Px+1e-6);
  float wide=W*mix(1.,1.4,smoothstep(5.,50.,v))*(.4+.45*smoothstep(0.,.55,u)+(.3+.45*p)*smoothstep(.45,1.,u));
  P.xy+=vec2(-n.y,n.x)/Px*2.*t.y*wide*clamp(O.w/P.w,.5,1.4)*P.w;gl_Position=P;q=t.xy;
- a=here*smoothstep(0.,.25,p)*(1.-smoothstep(.7,1.,p))*mix(.7,.95,smoothstep(5.,40.,v))*(.65+.35*hash(2.))
+ a=here*smoothstep(0.,.25,p)*(1.-smoothstep(.7,1.,p))*.95*(.65+.35*hash(2.))
   *smoothstep(0.,.6,u)*pow(1.-smoothstep(.42,1.,u),1.1)*(1.-smoothstep(.38,.5,length(b)/R));}`;
   const GUST_F=`#version 300 es
 precision mediump float;uniform vec4 C;in float a;in vec2 q;out vec4 o;void main(){float k=a*C.a*(exp(-4.*q.y*q.y)-.018);o=vec4(C.rgb*k,k);}`;
