@@ -478,10 +478,10 @@
       if(!v&&wideHour>=0){d=wideData;index=wideHour;v=sample(d,index,lon,lat);}
       if(v)return {point,d,index,mm:Math.max(v[2]||0,v[3]||0),kind:mode!=='wind'&&precipitationKind(d,index,lon,lat,v)};
     }
-    // From afar arrows tell the direction at a glance; close up the wind blows as gusts between the buildings.
-    var arrows=map.getZoom()<=14,parts=[],spatial=drawWind3D(visible&&function(lng,lat){
+    // From afar arrows tell the direction at a glance; close up the wind blows as soft wisps. In between they melt into each other.
+    var arrows=map.getZoom()<15,parts=[],spatial=drawWind3D(visible&&function(lng,lat){
       var cell=forecastAt({lng:lng,lat:lat});
-      return cell&&{wind:windAt(cell.d,cell.index,lng,lat),gusts:mode!=='precip'&&!arrows,kind:cell.kind,mm:cell.mm};
+      return cell&&{wind:windAt(cell.d,cell.index,lng,lat),gusts:mode!=='precip',kind:cell.kind,mm:cell.mm};
     });
     var y0=150-Math.ceil((150+my)/gap)*gap;
     for(var row=0,y=y0;visible&&(arrows||!spatial)&&mode!=='precip'&&y<box.height+my;row++,y+=gap)for(var col=0,x=startX;x<box.width+mx;col++,x+=gap){
@@ -503,7 +503,8 @@
       parts.push({k:cell.kind,lng:cell.point.lng,lat:cell.point.lat,ph:phase,tilt:tilt,tw:tw});
     }
     windMarkers.forEach(function(m){m.remove();});windMarkers=new Map();
-    fx.parts=parts;fxStart();
+    if(!fx.parts.length)fx.since=performance.now();
+    fx.parts=parts;fx.spatial=!!spatial;fxStart();
     // Particle counts by kind, for checks that cannot see into the canvas.
     var count=spatial||{w:0,rain:0,snow:0};parts.forEach(function(q){count[q.k]++;});
     var c=fxCanvas();c.dataset.w=count.w;c.dataset.rain=count.rain;c.dataset.snow=count.snow;
@@ -547,13 +548,14 @@
     g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,H);g.lineCap='round';
     var windCol=dark?'#dafaff':'#116e96',halo=dark?'rgba(16,48,76,.55)':'rgba(255,255,255,.75)';
     var rainCol=dark?'#a9cdf7':'#0b6fd6',rainFill=dark?'rgba(169,205,247,.22)':'rgba(40,140,245,.3)',snowCol=dark?'#a9cdf7':'#1289db';
+    var arrow=(fx.spatial?1-root.SSWind3D.closeness(map.getZoom()):1)*Math.min(1,Math.max(0,(now-fx.since)/500));
     function fade(p,a,b,peak){return p<a?peak*p/a:p>b?peak*(1-p)/(1-b):peak;}
     for(var i=0;i<fx.parts.length;i++){
       var q=fx.parts[i],s=map.project([q.lng,q.lat]);
       if(s.x<-40||s.y<-40||s.x>W+40||s.y>H+40)continue;
       if(q.k==='w'){
         var p=still?.5:(((t+3*q.ph)/q.dur)%1+1)%1,ang=(q.dir-bearing)*Math.PI/180,off=25-50*p;
-        var a=mobile?fade(p,.15,.85,.94):fade(p,.25,.75,.8);
+        var a=arrow*(mobile?fade(p,.15,.85,.94):fade(p,.25,.75,.8));
         g.save();g.translate(s.x,s.y);g.rotate(ang);g.translate(0,off);g.globalAlpha=a;
         for(var pass=0;pass<2;pass++){
           g.strokeStyle=pass?windCol:halo;g.lineWidth=pass?(mobile?2:1.6):(mobile?4:3.6);
