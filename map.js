@@ -508,7 +508,7 @@
       // стационарни камери: икона + ограничение
       if (!map.hasImage("cam")) map.addImage("cam", camIcon(), { pixelRatio: 2 });
       map.addSource("eu-average", { type: "geojson", data: {type:"FeatureCollection",features:[]},
-        attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>' });
+        attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a> · Ministère de l’Intérieur (FR)' });
       addBelow({id:"eu-average-road",type:"line",source:"eu-average",minzoom:5,filter:["all",["==",["geometry-type"],"LineString"],["!",["in",["get","osm"],["literal",(window.SS_EU_TRACKS||[]).map(function(row){return "relation/"+row[0];}).concat(["relation/11264280","relation/21894274","relation/21894313"])]]]],
         paint:{"line-color":"#e98217","line-width":4,"line-opacity":0.85}});
       map.addLayer({id:"eu-average-camera",type:"symbol",source:"eu-average",minzoom:5,filter:["==",["get","role"],"device"],
