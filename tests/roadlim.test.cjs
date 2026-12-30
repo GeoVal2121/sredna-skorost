@@ -201,3 +201,11 @@ test('failed regional lookup uses recognised road and settlement',async()=>{
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(speed,50);
 });
+
+test('road signed only for the other direction uses the general rule, a road without data stays unknown',()=>{
+  const general=cls=>roadApi.statutory('BG',cls,false);
+  assert.equal(roadApi.match([{f:null,b:70,g:east}],near,90,general),90);
+  assert.equal(roadApi.match([{f:null,b:70,g:east}],near,270,general),70);
+  assert.equal(roadApi.match([{f:null,b:null,g:east}],near,90,general),null);
+  assert.equal(roadApi.match([{f:70,b:null,one:true,g:east}],near,270,general),undefined);
+});

@@ -1025,6 +1025,46 @@
     return { cls: cls, urban: urban, settlement: urban ? true : rural && cls ? false : null };
   }
 
+  // Средата за общото ограничение: градска или извън града. Стилът не рисува жилищните зони при близък мащаб,
+  // затова те се четат от данните на картата, а не от нарисуваното. Без зареден участък важи последната оценка до 500 м.
+  var lastArea = null;
+  function inside(rings, x, y) {
+    var odd = false;
+    rings.forEach(function (r) {
+      for (var i = 0, j = r.length - 1; i < r.length; j = i++)
+        if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) odd = !odd;
+    });
+    return odd;
+  }
+  function hectares(r) {
+    var sum = 0;
+    for (var i = 1; i < r.length; i++) sum += (r[i - 1][0] - r[0][0]) * (r[i][1] - r[0][1]) - (r[i][0] - r[0][0]) * (r[i - 1][1] - r[0][1]);
+    return Math.abs(sum) / 2 * 1239214 * Math.cos(r[0][1] * Math.PI / 180);
+  }
+  function roadArea(p) {
+    // Сградите не се броят: няколко къщи край шосето биха сменяли знака на всеки 100 м.
+    var r = roadAt(p) || { cls: null };
+    r.settlement = null;
+    if (map && ready && !offline && map.getZoom() >= 13 && map.getBounds().contains([p[1], p[0]])) {
+      var urban = map.querySourceFeatures("openmaptiles", { sourceLayer: "landuse",
+        filter: ["in", "class", "residential", "commercial", "industrial", "retail"] }).some(function (f) {
+        var g = f.geometry;
+        return (g.type === "MultiPolygon" ? g.coordinates : g.type === "Polygon" ? [g.coordinates] : [])
+          .some(function (rings) {
+            // бензиностанция или склад край шосето (под 1 ха) не е населено място
+            if (f.properties.class !== "residential" && hectares(rings[0]) < 1) return false;
+            // улицата често върви по самия ръб на зоната: още четири точки на около 15 м
+            return [[0, 0], [.00014, 0], [-.00014, 0], [0, .00018], [0, -.00018]].some(function (d) { return inside(rings, p[1] + d[1], p[0] + d[0]); });
+          });
+      });
+      if (urban || r.cls || map.isSourceLoaded("openmaptiles")) {
+        lastArea = { p: p, settlement: urban };
+        return { cls: r.cls, settlement: urban };
+      }
+    }
+    if (lastArea && SSCore.dist(lastArea.p, p) < 500) r.settlement = lastArea.settlement;
+    return r;
+  }
   function setRoute(line, fit) {
     if (window.SSGoogle && SSGoogle.active()) SSGoogle.route(line);
     routeLine = line; routeFrom = 0; routeHead = null;
@@ -1046,7 +1086,7 @@
   function center() { if (!map) return null; var c = map.getCenter(); return [c.lat, c.lng]; }
 
   window.SSMap = { onFix: onFix, refresh: refresh, recenter: function () { setFollow(true); recenter(); }, resetTrack: resetTrack,
-    setRoute: setRoute, setDest: setDest, center: center, setTheme: setTheme, roadAt: roadAt, follow: function () { setFollow(true); recenter(); } };
+    setRoute: setRoute, setDest: setDest, center: center, setTheme: setTheme, roadArea: roadArea, follow: function () { setFollow(true); recenter(); } };
   init();
   if (map) window.SSReports?.mount(map);
   if (window.SSWeather && map) SSWeather.mount(map);
