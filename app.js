@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.30-8";
+  var APP_VERSION = "2026.12.30-9";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -76,8 +76,15 @@
     return chosen || bg.filter(function (v) { return v.localService; })[0] || bg[0] || null;
   }
   if (window.speechSynthesis) try { speechSynthesis.onvoiceschanged = loadVoices; } catch (e) { }
-  function beep(n) {
+  // iOS спира звука при обаждане или Siri и го пуска пак само след докосване или изрично искане
+  function resumeAudio() { return ac && ac.state !== "running" ? ac.resume().catch(function () { }) : null; }
+  function beep(n, retried) {
     if (!cfg.beep || !ac) return;
+    if (ac.state !== "running") {
+      var asked = Date.now();
+      if (!retried) resumeAudio().then(function () { if (Date.now() - asked < 1000) beep(n, true); });
+      return;
+    }
     for (var i = 0; i < (n || 2); i++) {
       var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * 0.28;
       o.frequency.value = 1150; o.connect(g); g.connect(ac.destination);
@@ -189,7 +196,9 @@
   // ---------- позиция ----------
   // без нов сигнал над 3 с – знак „няма сигнал“; стрелката не продължава с измислена скорост
   setInterval(function () {
-    if (watchId != null && lastFix && Date.now() - lastFix.t > 3000) { var g = $("gps"); g.textContent = "GPS: няма сигнал"; g.className = "chip bad"; $("spd").textContent = "–"; clearRoadWarning(); }
+    if (watchId != null && lastFix && Date.now() - lastFix.t > 3000) { var g = $("gps"); g.textContent = "GPS: няма сигнал"; g.className = "chip bad"; $("spd").textContent = "–"; clearRoadWarning();
+      // iOS понякога спира да подава позиция: след 15 с без сигнал я искаме наново
+      if (Date.now() - Math.max(lastFix.t, watchedAt) > 15000) { navigator.geolocation.clearWatch(watchId); watchGps(); } }
   }, 1000);
   // ---------- отсечка без засечена начална рамка (пропусната рамка, пауза на GPS, презареждане) ----------
   var lines = {}, savedAct = store.get("act", null), savedId = null;
@@ -292,6 +301,14 @@
     if (resumed !== true) followTravel();
     if (!("geolocation" in navigator)) { toast("Устройството няма GPS достъп."); return; }
     if (!window.isSecureContext) toast("GPS изисква HTTPS адрес.");
+    watchGps();
+    keepAwake();
+    $("go").textContent = "Стоп"; $("go").classList.add("on");
+    $("idle").hidden = !!tracker.active; $("nearest").textContent = "Търся GPS сигнал…";
+  }
+  var watchedAt = 0;
+  function watchGps() {
+    watchedAt = Date.now();
     watchId = navigator.geolocation.watchPosition(function (pos) {
       var c = pos.coords;
       onFix({ lat: c.latitude, lon: c.longitude, t: pos.timestamp, speed: c.speed, acc: c.accuracy, heading: c.heading,
@@ -301,20 +318,22 @@
       g.textContent = err.code === 1 ? "GPS: отказан" : "GPS: няма сигнал";
       if (err.code === 1) toast("Разреши достъп до местоположението в настройките на браузъра.");
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
-    keepAwake();
-    $("go").textContent = "Стоп"; $("go").classList.add("on");
-    $("idle").hidden = !!tracker.active; $("nearest").textContent = "Търся GPS сигнал…";
   }
   function stop() {
     if (watchId != null) navigator.geolocation.clearWatch(watchId);
     watchId = null; window.SSWeather?.refreshPosition?.(); window.SSReports?.stop(); clearRoadWarning(); stopDemo(); hush();
-    if (wake) { try { wake.release(); } catch (e) { } wake = null; }
+    if (wake) { var held = wake; wake = null; try { held.release(); } catch (e) { } }
     $("go").textContent = "Старт"; $("go").classList.remove("on");
     $("gps").textContent = "GPS: изкл."; $("gps").className = "chip";
   }
   function keepAwake() {
     if (!("wakeLock" in navigator)) return;
-    navigator.wakeLock.request("screen").then(function (w) { wake = w; }).catch(function () { });
+    navigator.wakeLock.request("screen").then(function (w) {
+      if (watchId == null && !demoTimer) { w.release(); return; }
+      wake = w;
+      // телефонът може сам да отнеме будния екран по време на път
+      w.addEventListener("release", function () { if (wake === w && !document.hidden) keepAwake(); });
+    }).catch(function () { });
   }
   // без фонов режим: извън екрана гласът млъква и GPS спира; при връщане следенето продължава
   var resumeGps = false;
@@ -333,6 +352,7 @@
     if (resumeGps) { resumeGps = false; start(true); }
   });
   window.addEventListener("pagehide", toBackground);
+  document.addEventListener("touchend", function () { if (watchId != null) resumeAudio(); }, { capture: true, passive: true });
 
   // тъмен режим след залез и до изгрев (по последната позиция или центъра на картата)
   var dark = null;
