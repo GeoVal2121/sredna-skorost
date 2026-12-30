@@ -41,7 +41,9 @@
     });
     if (!best) return undefined;
     if (heading == null && !best.w.one && best.w.f !== best.w.b) return null;
-    return (best.fwd ? best.w.f : best.w.b) || (generalLimit && best.w.roadClass ? generalLimit(best.w.roadClass,best.w) : null);
+    // Знак само за обратната посока: за тази няма записан, затова важи общото правило.
+    var limit = best.fwd ? best.w.f : best.w.b, opposite = !best.w.one && (best.fwd ? best.w.b : best.w.f);
+    return limit || (generalLimit && (best.w.roadClass || opposite) ? generalLimit(best.w.roadClass || "unclassified",best.w) : null);
   }
 
   // плочката под позицията (и съседната, ако сте на по-малко от ~5 км от ръба) се зарежда при нужда и остава в паметта

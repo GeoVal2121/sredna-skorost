@@ -116,3 +116,19 @@ surroundings=[feature('landcover','farmland')];
 assert.equal(ctx.roadAt(street).settlement,false);
 surroundings.push(feature('landuse','residential'));
 assert.equal(ctx.roadAt(street).settlement,true);
+
+{ // the area for the general limit comes from the map data, because the style draws no residential zones up close
+  const homes={properties:{class:'residential'},geometry:{type:'Polygon',coordinates:[[[23.27,42.65],[23.29,42.65],[23.29,42.67],[23.27,42.67],[23.27,42.65]]]}};
+  let loaded=true;
+  surroundings=[];ctx.map.getZoom=()=>17;ctx.map.getBounds=()=>({contains:()=>true});
+  ctx.map.querySourceFeatures=()=>[homes];ctx.map.isSourceLoaded=()=>loaded;
+  const area=p=>ctx.roadArea(p).settlement;
+  assert.equal(area(street),true,'inside a residential zone that is not drawn');
+  assert.equal(area([42.68,23.28]),false,'open road outside it');
+  const station=[[23.2795,42.6795],[23.2800,42.6795],[23.2800,42.6800],[23.2795,42.6800],[23.2795,42.6795]]; // 0.2 ha
+  ctx.map.querySourceFeatures=()=>[{properties:{class:'commercial'},geometry:{type:'Polygon',coordinates:[station]}}];
+  assert.equal(area([42.6798,23.2798]),false,'a petrol station by the road is not a town');
+  loaded=false;ctx.map.queryRenderedFeatures=()=>[];ctx.map.querySourceFeatures=()=>[];
+  assert.equal(area([42.682,23.28]),false,'the last answer bridges a short loading gap');
+  assert.equal(area([42.70,23.28]),null,'but not a long one');
+}
