@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.30-10";
+  var APP_VERSION = "2026.12.30-11";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -16,7 +16,7 @@
     get: function (k, d) { try { var v = localStorage.getItem("ss_" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set: function (k, v) { try { localStorage.setItem("ss_" + k, JSON.stringify(v)); } catch (e) { } }
   };
-  var cfg = Object.assign({ margin: 3, voice: true, beep: true, headUp: true, cams: true, roadLim: true, theme: "auto" }, store.get("cfg", {}));
+  var cfg = Object.assign({ margin: 3, voice: true, beep: true, silentSound: false, headUp: true, cams: true, roadLim: true, theme: "auto" }, store.get("cfg", {}));
   var camWatch = new SSCore.CamWatch(window.SS_CAMS || []);
   var manual = store.get("manual", {});           // ръчни калибрации
   var model, tracker, watchId = null, wake = null, demoTimer = null, lastFix = null;
@@ -42,7 +42,12 @@
   // ---------- звук и глас ----------
   var ac = null;
   var primed = false;
+  // iPhone заглушава сигналите в безшумен режим, освен ако ги обявим за възпроизвеждане (тогава музиката от друго приложение спира)
+  function applySilentSound() {
+    try { if (navigator.audioSession) navigator.audioSession.type = cfg.silentSound ? "playback" : "auto"; } catch (e) { }
+  }
   function unlockAudio() {
+    applySilentSound();
     try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { }
     // iOS/Android пускат гласа само ако първото изговаряне е при докосване
     try { if (!primed && window.speechSynthesis) { primed = true; var u = new SpeechSynthesisUtterance(" "); u.volume = 0; u.lang = "bg-BG"; speechSynthesis.speak(u); } } catch (e) { }
@@ -504,6 +509,14 @@
   $("headUp").onchange = function () { cfg.headUp = this.checked; store.set("cfg", cfg); if (window.SSMap) SSMap.recenter(); };
   $("margin").onchange = function () { cfg.margin = +this.value; tracker.margin = cfg.margin; store.set("cfg", cfg); };
   $("voice").onchange = function () { cfg.voice = this.checked; store.set("cfg", cfg); };
+  // На Android сигналите са на силата за мултимедия и безшумният режим не ги спира: няма какво да се превключва
+  var android = /Android/.test(navigator.userAgent), canSilent = !android && "audioSession" in navigator;
+  $("silentSound").checked = cfg.silentSound; $("silentSound").hidden = !canSilent;
+  $("silentState").textContent = canSilent ? "" : android ? "включено" : "не се поддържа";
+  $("silentNote").textContent = android ? "На Android сигналите се чуват и в безшумен режим. Силата им е тази за мултимедия. Режим „Не безпокойте“ може да ги спре."
+    : canSilent ? "Когато е включено, музиката от друго приложение може да спре, докато следенето работи."
+      : "Браузърът не позволява тази настройка. На iPhone е нужна iOS 16.4 или по-нова.";
+  $("silentSound").onchange = function () { cfg.silentSound = this.checked; store.set("cfg", cfg); applySilentSound(); };
   $("beep").onchange = function () { cfg.beep = this.checked; store.set("cfg", cfg); };
   $("clrBtn").onclick = function () { dialog("Изтриване на калибрациите", "Ще бъдат изтрити " + Object.keys(manual).length + " ръчно записани рамки.", function () { manual = {}; store.set("manual", manual); rebuild(); }); };
   $("demoBtn").onclick = function () { $("sheet").classList.remove("show"); demo(); };

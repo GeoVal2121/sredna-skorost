@@ -36,3 +36,11 @@ test('A refused location is tried once more, then tracking stops and the guide o
   c.watchGps();watches[2]({code:1});c.watchId=null;timers.shift()();assert.equal(watches.length,3);
   c.watchGps();watches[3]({code:3});assert.equal(stops,1);
 });
+test('Sound in silent mode is off by default and changes only the audio session of the phone',()=>{
+  assert.match(app,/silentSound: false/);
+  const cfg={silentSound:false},navigator={audioSession:{type:'auto'}},c=vm.createContext({cfg,navigator});
+  vm.runInContext(cut('  function applySilentSound()','  function unlockAudio()'),c);
+  c.applySilentSound();assert.equal(navigator.audioSession.type,'auto');
+  cfg.silentSound=true;c.applySilentSound();assert.equal(navigator.audioSession.type,'playback');
+  delete navigator.audioSession;c.applySilentSound();
+});
