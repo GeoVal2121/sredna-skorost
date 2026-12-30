@@ -512,7 +512,7 @@
   // На Android сигналите са на силата за мултимедия и безшумният режим не ги спира: няма какво да се превключва
   var android = /Android/.test(navigator.userAgent), canSilent = !android && "audioSession" in navigator;
   $("silentSound").checked = cfg.silentSound; $("silentSound").hidden = !canSilent;
-  $("silentState").textContent = canSilent ? "" : android ? "включено" : "не се поддържа";
+  $("silentState").hidden = canSilent; $("silentState").textContent = canSilent ? "" : android ? "включено" : "не се поддържа";
   $("silentNote").textContent = android ? "На Android сигналите се чуват и в безшумен режим. Силата им е тази за мултимедия. Режим „Не безпокойте“ може да ги спре."
     : canSilent ? "Когато е включено, музиката от друго приложение може да спре, докато следенето работи."
       : "Браузърът не позволява тази настройка. На iPhone е нужна iOS 16.4 или по-нова.";
