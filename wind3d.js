@@ -13,20 +13,21 @@ vec4 hide(){a=0.;return vec4(2.,2.,2.,1.);}
 // Seen from straight above, height has no length: it leans up the screen instead, so rain still falls down.
 vec4 place(vec3 c){return M*vec4(c.xy+Lift*c.z,c.z*Tall+Base,1.);}
 `;
-  // A gust is a comet: a few hair-thin strands meet in a bright head that leads the way, open behind it and melt away.
+  // A gust is a few loose hairs that drift side by side, each on its own, and melt away at both ends. They never meet:
+  // a bundle with a common head looks like a creature. A light breeze is only hinted at.
   const GUST_V=HEAD+`uniform float Lo,Hi;float Bend,Len;
 float hash(float x){return fract(sin(x*91.7+s.w*47.3)*4375.5);}
-vec3 at(vec2 b,float u,float j,float fan){float side=j/3.5-1.,k=u/Len,w=s.w*6.283;
- float y=Len*Bend*sin(k*2.8+w)+side*U1*(9.+34.*fan+5.*sin(k*2.+w*2.))+U1*3.*sin(k*4.+j*.9+w);
- return vec3(b+Dir*u+vec2(-Dir.y,Dir.x)*y,mix(Lo,Hi,s.z)+Len*.03*sin(k*3.+w)+U1*9.*fan*hash(j+4.));}
+vec3 at(vec2 b,float u,float j){float side=j/3.5-1.+.5*hash(j+31.),k=u/Len,w=s.w*6.283;
+ float y=Len*Bend*sin(k*2.8+w)+side*U1*(52.+12.*sin(k*1.6+w*2.))+U1*5.*sin(k*3.+j*1.7+w);
+ return vec3(b+Dir*u+vec2(-Dir.y,Dir.x)*y,mix(Lo,Hi,s.z)+Len*.03*sin(k*3.+w)+U1*9.*hash(j+4.));}
 void main(){vec2 b=(fract(s.xy+floor(T+s.w)*vec2(.37,.61)-A)-.5)*R;vec4 f=field(b);float v=min(Speed,70.);
  Len=(230.+2.6*v)*U1;Bend=mix(.12,.05,smoothstep(0.,.05,f.z+f.w));
- float p=fract(T+s.w),c=1.-abs(t.z/3.5-1.),l=Len*(.5+.6*hash(t.z+11.)),d=(p-.5)*(200.+15.8*v)*U1-Len*.3*hash(t.z+17.)-t.x*l;
- vec4 P=place(at(b,d,t.z,pow(t.x,1.4))),Q=place(at(b,d+.02*l,t.z,pow(max(t.x-.02,0.),1.4))),O=place(vec3(0.));
+ float p=fract(T+s.w),l=Len*(.45+.6*hash(t.z+11.)),d=(p-.5)*(200.+15.8*v)*U1-Len*.9*hash(t.z+17.)-t.x*l;
+ vec4 P=place(at(b,d,t.z)),Q=place(at(b,d+.02*l,t.z)),O=place(vec3(0.));
  if(P.w<O.w*.12){gl_Position=hide();return;}
  vec2 n=normalize((Q.xy/Q.w-P.xy/P.w)*Px+1e-6);
  P.xy+=vec2(-n.y,n.x)/Px*2.*t.y*W*clamp(O.w/P.w,.5,1.4)*P.w;gl_Position=P;q=t.xy;
- a=smoothstep(.5,3.,Speed)*smoothstep(0.,.3,p)*smoothstep(1.,.55,p)*smoothstep(0.,.03,t.x)*pow(1.-t.x,1.6)*(.3+.7*hash(t.z+23.))*(.45+.55*c)*smoothstep(.5,.38,length(b)/R);}`;
+ a=smoothstep(.5,3.,Speed)*smoothstep(0.,.3,p)*smoothstep(1.,.55,p)*smoothstep(0.,.35,t.x)*smoothstep(1.,.3,t.x)*(.25+.75*hash(t.z+23.))*mix(.65,1.,smoothstep(3.,30.,Speed))*smoothstep(.5,.38,length(b)/R);}`;
   const GUST_F=`#version 300 es
 precision mediump float;uniform vec4 C;in float a;in vec2 q;out vec4 o;void main(){float k=a*C.a*smoothstep(1.,0.,abs(q.y));o=vec4(C.rgb*k,k);}`;
   // Rain and snow fill a box of air that repeats around the view. They fall by their own weight and lean with
@@ -200,9 +201,9 @@ precision mediump float;uniform vec4 C;in float a;in vec2 q;in float v;out vec4 
         const draw=()=>gl.drawElements(gl.TRIANGLES,above?this.hairs:this.hairs*2/3,gl.UNSIGNED_SHORT,0);
         // A tilted view reaches further, so fewer gusts fill it.
         // A faint mist, then the hairs. Light maps need a cool tint, or white disappears.
-        paint(this.gust,dark?8:9,dark?[.7,.85,1]:[.36,.54,.74],dark?.04:above?.05:.08,draw);
+        paint(this.gust,dark?8:9,dark?[.7,.85,1]:[.36,.54,.74],dark?.025:.03,draw);
         // Grey buildings swallow pale hairs, so they get a deeper blue under them.
-        if(!dark)paint(this.gust,2.4,[.08,.34,.66],.7,draw);
+        if(!dark)paint(this.gust,2.2,[.16,.4,.7],.75,draw);
         paint(this.gust,1.1,dark?[.92,.97,1]:[1,1,1],dark?.62:.95,draw);
       }
       const H=(street?420:130)*px,mix=(from,to,p)=>from+(to-from)*p;
