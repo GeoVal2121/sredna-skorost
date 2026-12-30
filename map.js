@@ -393,6 +393,8 @@
           tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
           attribution: '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Релеф: Tilezen</a>' });
       });
+      // Far ground two levels coarser breaks the thin edges of the roads into dots; allow one level.
+      map.setSourceTileLodParams(4, 3, "terrain");
       map.addLayer({ id: "relief", type: "hillshade", source: "relief", minzoom: 4, maxzoom: 15, paint: {
         "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 6, 0.6, 9, 0.45, 12, 0.3, 15, 0],
         "hillshade-shadow-color": isDark ? "#0b1020" : "#5b5340", "hillshade-highlight-color": isDark ? "#8d9bc4" : "#ffffff",
@@ -422,7 +424,7 @@
     // Two slow moves in a row (under 10 frames a second): this phone keeps the flat map until the next start.
     if (now && slowMoves < 2 && frameTimes.length > 2) slowMoves = typical > 100 ? slowMoves + 1 : 0;
     frameTimes = [];
-    var height = slowMoves > 1 || !map.getSource("terrain") || map.getPitch() <= 25 || zoom >= 12 ? 0 : zoom < 11 ? 3 : 1.8;
+    var height = slowMoves > 1 || !map.getSource("terrain") || map.getPitch() <= 25 || zoom >= 12 ? 0 : zoom < 9.5 ? 3 : zoom < 11 ? 2.2 : 1.8;
     if (height !== (now ? now.exaggeration : 0)) map.setTerrain(height ? { source: "terrain", exaggeration: height } : null);
   }
 
