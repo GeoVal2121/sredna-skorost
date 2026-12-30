@@ -975,7 +975,7 @@
     anim.horizon = steady && age < 0.35 ? Math.min(0.35, interval) : 0;
     anim.sampleTime = fix.t; anim.course = hh;
     var moving = anim.to && accurate && !anim.uncertain && speed >= 0.7 && interval > 0 && interval <= 2;
-    anim.dur = stopped ? 1 : moving ? Math.min(1000, interval * 1000) : 100;
+    anim.dur = stopped ? 400 : moving ? Math.min(1000, interval * 1000) : 100;
     anim.from = cur.p; anim.h0 = cur.h; anim.to = p; anim.h1 = heading; anim.t0 = now;
     anim.v = accurate && hasHeading && Number.isFinite(speed) && !stopped ? speed : 0; anim.vh = heading; anim.lastFix = now;
     anim.age = age;

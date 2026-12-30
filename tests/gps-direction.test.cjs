@@ -116,7 +116,7 @@ q.onFix(fix(1,{speed:null}),null);
 assert.equal(q.state().anim.v,10,'continue smoothly with speed derived from fresh GPS positions');
 // Exercise the shared GPS ingress: rejected fixes must reach none of its consumers.
 const app=read('app.js'), gps={}, feeds=[];
-const ingress={lastFix:null,lastRecv:0,demoTimer:null,tracker:{last:null,feed:f=>{feeds.push(f);return[]},speed:0},
+const ingress={steady:new core.Steady(),lastFix:null,lastRecv:0,demoTimer:null,tracker:{last:null,feed:f=>{feeds.push(f);return[]},speed:0},
   $:()=>gps,SSCore:core,r0:Math.round,Date,cfg:{cams:false},onEvent(){},render(){},roadLimit(){},showCam(){},recover(){},saveAct(){},store:{get(){},set(){}},window:{}};
 vm.createContext(ingress);vm.runInContext(app.slice(app.indexOf('  function onFix(fix)'),app.indexOf('  function start(resumed)')),ingress);
 for(const bad of [{t:Date.now()-3500},{acc:200},{acc:NaN},{lat:NaN},{lon:181},{t:Date.now()-10000}]) ingress.onFix({...fix(0),...bad});
@@ -146,6 +146,28 @@ assert.equal(corrected.speed,0);
 near(core.dist(east(8),[42,rest(5,45,65).lon]),0);
 near(core.dist(east(10),[42,rest(6,10,3).lon]),0);
 assert.equal(rest(7,14,3,1.4).lon,east(14)[1]);
+// The arrow: noise, weak fixes and single strays must not throw it around, yet it must keep up with real travel.
+{
+  const at=(x,y)=>({lat:42+y/111320,lon:east(x)[1]}), off=(f,x,y=0)=>core.dist([f.lat,f.lon],[at(x,y).lat,at(x,y).lon]);
+  let s=new core.Steady(),f;
+  for(let i=0;i<30;i++)f=s.feed({...at(i%2?6:-6,i%3?-4:4),t:i*1000,acc:5,speed:0.2,heading:null});
+  assert(off(f,0)<3,'a phone at rest settles in the middle of its noise: '+off(f,0));
+  f=s.feed({...at(60,40),t:30000,acc:45,speed:null,heading:null});
+  assert(off(f,0)<4,'a weak fix does not throw the arrow away: '+off(f,0));
+  s=new core.Steady();
+  for(let i=0;i<20;i++)f=s.feed({...at(i*25,0),t:i*1000,acc:4,speed:25,heading:90});
+  assert(off(f,475)<1,'no lag at 90 km/h: '+off(f,475));
+  f=s.feed({...at(500,60),t:20000,acc:45,speed:null,heading:null});
+  assert(off(f,500)<3,'a weak fix on the move keeps the course: '+off(f,500));
+  f=s.feed({...at(525,14),t:21000,acc:4,speed:25,heading:90});
+  assert(off(f,525)<8,'a stray fix is softened: '+off(f,525));
+  for(let i=0;i<4;i++)f=s.feed({...at(2000+i*25,300),t:22000+i*1000,acc:4,speed:25,heading:90});
+  assert(off(f,2075,300)<1,'a lasting change of place is accepted: '+off(f,2075,300));
+  for(let i=0;i<10;i++)f=s.feed({...at(2075,300+i*10),t:26000+i*1000,acc:4,speed:10,heading:0});
+  assert(off(f,2075,390)<4,'a sharp turn is followed: '+off(f,2075,390));
+  f=s.feed({...at(0,0),t:60000,acc:4,speed:0,heading:null});
+  assert(off(f,0)<0.1,'after a break it starts afresh');
+}
 // Preview routes and weak fixes must not supply navigation snapping.
 const nav = read('nav.js'), nc = {route:{},active:false,Number};
 vm.createContext(nc);vm.runInContext(nav.slice(nav.indexOf('  function onFix(fix)'),nav.indexOf('  function icon(n)')),nc);
