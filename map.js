@@ -393,6 +393,8 @@
           tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
           attribution: '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Релеф: Tilezen</a>' });
       });
+      // Far ground two levels coarser breaks the thin edges of the roads into dots; allow one level.
+      map.setSourceTileLodParams(4, 3, "terrain");
       map.addLayer({ id: "relief", type: "hillshade", source: "relief", minzoom: 4, maxzoom: 15, paint: {
         "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 6, 0.6, 9, 0.45, 12, 0.3, 15, 0],
         "hillshade-shadow-color": isDark ? "#0b1020" : "#5b5340", "hillshade-highlight-color": isDark ? "#8d9bc4" : "#ffffff",
@@ -402,13 +404,27 @@
       syncTerrain();
     });
   }
+  // Raised mountains reuse the drawn ground only while all of it lies below the names.
+  // The borders lie above them, and MapLibre then draws the ground anew in every frame: 13 times slower.
+  function layersUnderNames() {
+    var layers = map.getStyle().layers, first = layers.findIndex(function (l) { return l.type === "symbol"; });
+    layers.slice(first + 1).forEach(function (l) {
+      if (first >= 0 && /^(line|fill|raster)$/.test(l.type)) map.moveLayer(l.id, layers[first].id);
+    });
+  }
   // A tilted map squashes flat shading, so 3D raises the mountains. Street level stays flat for driving.
-  var moveStart = 0, moveFrames = 0, slowMoves = 0;
+  // Each map frame counts from its start to the next screen frame. A finger resting on the map draws nothing and counts nothing.
+  var frameTimes = [], slowMoves = 0;
+  function timeFrame() {
+    var started = document.timeline.currentTime;
+    requestAnimationFrame(function (next) { frameTimes.push(next - started); });
+  }
   function syncTerrain() {
-    var zoom = map.getZoom(), now = map.getTerrain(), took = performance.now() - moveStart;
-    // Two slow moves in a row (under 15 frames a second): this phone keeps the flat map until the next start.
-    if (now && slowMoves < 2 && took > 400) slowMoves = took / (moveFrames || 1) > 66 ? slowMoves + 1 : 0;
-    var height = slowMoves > 1 || !map.getSource("terrain") || map.getPitch() <= 25 || zoom >= 12 ? 0 : zoom < 9.5 ? 3 : 1.8;
+    var zoom = map.getZoom(), now = map.getTerrain(), typical = frameTimes.sort(function (a, b) { return a - b; })[frameTimes.length >> 1];
+    // Two slow moves in a row (under 10 frames a second): this phone keeps the flat map until the next start.
+    if (now && slowMoves < 2 && frameTimes.length > 2) slowMoves = typical > 100 ? slowMoves + 1 : 0;
+    frameTimes = [];
+    var height = slowMoves > 1 || !map.getSource("terrain") || map.getPitch() <= 25 || zoom >= 12 ? 0 : zoom < 9.5 ? 3 : zoom < 11 ? 2.2 : 1.8;
     if (height !== (now ? now.exaggeration : 0)) map.setTerrain(height ? { source: "terrain", exaggeration: height } : null);
   }
 
@@ -449,8 +465,8 @@
     map.on("sourcedata", refreshBends);
     map.on("zoomend", refreshBends);
     map.on("moveend", refreshBends);
-    map.on("movestart", function () { moveStart = performance.now(); moveFrames = 0; });
-    map.on("render", function () { moveFrames++; });
+    map.on("movestart", function () { frameTimes = []; });
+    map.on("render", timeFrame);
     map.on("moveend", syncTerrain);
     fallback = function () { return { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": isDark ? "#2b3550" : "#eef1f4" } }] }; };
     var fbTimer = setTimeout(function () { if (!ready) { offline = true; map.setStyle(fallback()); } }, 15000);
@@ -549,6 +565,7 @@
         layout: { "text-field": ["get", "name"], "text-size": 12, "text-offset": [0, 1.3], "text-anchor": "top", "text-font": ["Noto Sans Regular"] },
         paint: { "text-color": isDark ? "#e8eaed" : "#1f2933", "text-halo-color": isDark ? "#26314f" : "#fff", "text-halo-width": 1.8 } });
       updateMeasurement();
+      layersUnderNames();
       if (handlers) { ready = true; refresh(); return; }
       handlers = true;
       map.on("click", "pts-hit", function (e) {
