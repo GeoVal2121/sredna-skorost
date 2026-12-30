@@ -2,7 +2,7 @@
 // than drawing the air, so the air moves without redrawing the map. weather-zones.js hands over the forecast.
 (function(root){
   'use strict';
-  const EARTH=40075016.7,CELLS=32,GUSTS=45,STRANDS=8,STEPS=36,DROPS=4200;
+  const EARTH=40075016.7,CELLS=32,GUSTS=180,STEPS=16,DROPS=4200;
   const still=root.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   // The field holds wind to the east and north in km/h, then how densely rain and snow fall (0 to 1).
   const HEAD=`#version 300 es
@@ -13,23 +13,24 @@ vec4 hide(){a=0.;return vec4(2.,2.,2.,1.);}
 // Seen from straight above, height has no length: it leans up the screen instead, so rain still falls down.
 vec4 place(vec3 c){return M*vec4(c.xy+Lift*c.z,c.z*Tall+Base,1.);}
 `;
-  // A gust is a few loose hairs that drift side by side, each on its own, and melt away at both ends. They never meet:
-  // a bundle with a common head looks like a creature. A light breeze is only hinted at.
-  const GUST_V=HEAD+`uniform float Lo,Hi;float Bend,Len;
+  // The wind is single soft wisps, far apart. A wisp has no outline and no line in the middle; its front opens a
+  // little, like breath, and dissolves. A breeze shows a few on the screen, stronger wind more, longer and faster ones.
+  const GUST_V=HEAD+`uniform float Lo,Hi,Fill;float Len,Bow;
 float hash(float x){return fract(sin(x*91.7+s.w*47.3)*4375.5);}
-vec3 at(vec2 b,float u,float j){float side=j/3.5-1.+.5*hash(j+31.),k=u/Len,w=s.w*6.283;
- float y=Len*Bend*sin(k*2.8+w)+side*U1*(52.+12.*sin(k*1.6+w*2.))+U1*5.*sin(k*3.+j*1.7+w);
- return vec3(b+Dir*u+vec2(-Dir.y,Dir.x)*y,mix(Lo,Hi,s.z)+Len*.03*sin(k*3.+w)+U1*9.*hash(j+4.));}
-void main(){vec2 b=(fract(s.xy+floor(T+s.w)*vec2(.37,.61)-A)-.5)*R;vec4 f=field(b);float v=min(Speed,70.);
- Len=(230.+2.6*v)*U1;Bend=mix(.12,.05,smoothstep(0.,.05,f.z+f.w));
- float p=fract(T+s.w),l=Len*(.45+.6*hash(t.z+11.)),d=(p-.5)*(200.+15.8*v)*U1-Len*.9*hash(t.z+17.)-t.x*l;
- vec4 P=place(at(b,d,t.z)),Q=place(at(b,d+.02*l,t.z)),O=place(vec3(0.));
- if(P.w<O.w*.12){gl_Position=hide();return;}
+vec3 at(vec2 b,float d,float u){return vec3(b+Dir*(d+(u-.5)*Len)+vec2(-Dir.y,Dir.x)*Bow*Len*2.*u*(1.-u),mix(Lo,Hi,s.z));}
+void main(){vec2 b=(fract(s.xy+floor(T+s.w)*vec2(.37,.61)-A)-.5)*R;field(b);float v=min(Speed,70.),p=fract(T+s.w),u=t.x;
+ float here=smoothstep(0.,.02,mix(.13,1.,pow(clamp((v-5.)/50.,0.,1.),.8))*Fill-t.z)*smoothstep(.5,1.5,Speed);
+ Len=(87.+2.85*v)*U1;Bow=(hash(1.)-.5)*.27;
+ float d=(p-.5)*(110.+17.6*v)*U1;
+ vec4 P=place(at(b,d,u)),Q=place(at(b,d,u+.02)),O=place(vec3(0.));
+ if(here<=0.||P.w<O.w*.12){gl_Position=hide();return;}
  vec2 n=normalize((Q.xy/Q.w-P.xy/P.w)*Px+1e-6);
- P.xy+=vec2(-n.y,n.x)/Px*2.*t.y*W*clamp(O.w/P.w,.5,1.4)*P.w;gl_Position=P;q=t.xy;
- a=smoothstep(.5,3.,Speed)*smoothstep(0.,.3,p)*smoothstep(1.,.55,p)*smoothstep(0.,.35,t.x)*smoothstep(1.,.3,t.x)*(.25+.75*hash(t.z+23.))*mix(.65,1.,smoothstep(3.,30.,Speed))*smoothstep(.5,.38,length(b)/R);}`;
+ float wide=W*mix(1.,1.4,smoothstep(5.,50.,v))*(.4+.45*smoothstep(0.,.55,u)+(.3+.45*p)*smoothstep(.45,1.,u));
+ P.xy+=vec2(-n.y,n.x)/Px*2.*t.y*wide*clamp(O.w/P.w,.5,1.4)*P.w;gl_Position=P;q=t.xy;
+ a=here*smoothstep(0.,.25,p)*(1.-smoothstep(.7,1.,p))*mix(.7,.95,smoothstep(5.,40.,v))*(.65+.35*hash(2.))
+  *smoothstep(0.,.6,u)*pow(1.-smoothstep(.42,1.,u),1.1)*(1.-smoothstep(.38,.5,length(b)/R));}`;
   const GUST_F=`#version 300 es
-precision mediump float;uniform vec4 C;in float a;in vec2 q;out vec4 o;void main(){float k=a*C.a*smoothstep(1.,0.,abs(q.y));o=vec4(C.rgb*k,k);}`;
+precision mediump float;uniform vec4 C;in float a;in vec2 q;out vec4 o;void main(){float k=a*C.a*(exp(-4.*q.y*q.y)-.018);o=vec4(C.rgb*k,k);}`;
   // Rain and snow fill a box of air that repeats around the view. They fall by their own weight and lean with
   // the wind: rain drops at 4 to 9 m/s, snow near 1.3. Denser curtains travel across the map with the wind.
   const BOX=HEAD+`uniform vec2 Home,Mid;uniform float H,L,Drift,Time,Snow,Few;out float v;
@@ -79,6 +80,8 @@ precision mediump float;uniform vec4 C;in float a;in vec2 q;in float v;out vec4 
   // 0.1 to 20 mm an hour on a logarithmic scale, as forecasts class it: light under 2.5, heavy from 10.
   const power=mm=>Math.min(1,Math.max(0,Math.log(Math.max(mm,.1)*10)/Math.log(200)));
   const density=(mm,snow)=>(snow?.13:.09)+(snow?.87:.91)*Math.pow(power(mm),1.7);
+  // How far the view has come from arrows (0) to wisps (1). weather-zones.js fades the arrows out by the same measure.
+  const closeness=zoom=>{const x=Math.min(1,Math.max(0,(zoom-13.4)/1.6));return x*x*(3-2*x);};
   class Wind3D{
     constructor(map){
       Object.assign(this,{id:'weather-wind3d',map,field:null,failed:false,view:null,raf:0,drawn:0,
@@ -119,8 +122,8 @@ precision mediump float;uniform vec4 C;in float a;in vec2 q;in float v;out vec4 
       try{
         this.gust=program(gl,GUST_V,GUST_F);this.drop=program(gl,RAIN_V,RAIN_F);this.splash=program(gl,SPLASH_V,SPLASH_F);this.flake=program(gl,SNOW_V,SNOW_F);
         const hairs=[],index=[],box=[],line=[],seed=(n,x,y,z,w)=>[(n*.7549+x)%1,(n*.5698+y)%1,(n*z)%1,(n*w)%1];
-        for(let n=0;n<GUSTS;n++)for(let j=0,s=seed(n,0,0,.381,.618);j<STRANDS;j++)for(let i=0,o=hairs.length/7;i<=STEPS;i++){
-          hairs.push(...s,i/STEPS,1,j,...s,i/STEPS,-1,j);
+        for(let n=0;n<GUSTS;n++)for(let i=0,s=seed(n,0,0,.381,.618),o=hairs.length/7;i<=STEPS;i++){
+          hairs.push(...s,i/STEPS,1,n/GUSTS,...s,i/STEPS,-1,n/GUSTS);
           if(i)index.push(o+i*2-2,o+i*2-1,o+i*2,o+i*2-1,o+i*2+1,o+i*2);
         }
         for(let n=0;n<DROPS;n++)for(const [x,y] of [[-1,-1],[1,-1],[-1,1],[1,-1],[1,1],[-1,1]]){
@@ -196,15 +199,11 @@ precision mediump float;uniform vec4 C;in float a;in vec2 q;in float v;out vec4 
         gl.uniform1i(u.Field,0);
       };
       const paint=(prog,width,color,alpha,draw)=>{gl.uniform1f(prog.u.W,width);gl.uniform4f(prog.u.C,...color,alpha*show);draw();};
-      if(f.gusts){
-        use(this.gust,{T:this.clock,Lo:Math.max(42*stretch,18*px),Hi:Math.max(70*stretch,45*px)});
-        const draw=()=>gl.drawElements(gl.TRIANGLES,above?this.hairs:this.hairs*2/3,gl.UNSIGNED_SHORT,0);
-        // A tilted view reaches further, so fewer gusts fill it.
-        // A faint mist, then the hairs. Light maps need a cool tint, or white disappears.
-        paint(this.gust,dark?8:9,dark?[.7,.85,1]:[.36,.54,.74],dark?.025:.03,draw);
-        // Grey buildings swallow pale hairs, so they get a deeper blue under them.
-        if(!dark)paint(this.gust,2.2,[.16,.4,.7],.75,draw);
-        paint(this.gust,1.1,dark?[.92,.97,1]:[1,1,1],dark?.62:.95,draw);
+      const near=closeness(map.getZoom());
+      if(f.gusts&&near>0){
+        // One wisp per 96 by 96 pixels in a storm.
+        use(this.gust,{T:this.clock,Lo:Math.max(42*stretch,18*px),Hi:Math.max(70*stretch,45*px),Fill:(R/px/96)**2/GUSTS});
+        paint(this.gust,15.5,dark?[.8,.89,.98]:[.55,.745,.92],(dark?.45:.82)*near,()=>gl.drawElements(gl.TRIANGLES,this.hairs,gl.UNSIGNED_SHORT,0));
       }
       const H=(street?420:130)*px,mix=(from,to,p)=>from+(to-from)*p;
       for(const kind of ['rain','snow']){
@@ -233,5 +232,6 @@ precision mediump float;uniform vec4 C;in float a;in vec2 q;in float v;out vec4 
       gl.bindVertexArray(null);
     }
   }
+  Wind3D.closeness=closeness;
   root.SSWind3D=Wind3D;
 })(window);
