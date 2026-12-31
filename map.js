@@ -215,6 +215,21 @@
     if (map.getSource("eu-camera-overview")) map.getSource("eu-camera-overview").setData("eu-cameras/overview.geojson");
     updateEuropeCameras();
     App.loadRoadCountries();
+    if (App.cfg.city3d) setCity(true);
+  }
+  var city = null, cityOn = false;
+  function setCity(on) {
+    cityOn = on;
+    if (city) { city.set(on); return; }
+    if (!on || !map || document.querySelector("script[data-city]")) return;
+    var script = document.createElement("script");
+    script.src = $("realCity").href; script.dataset.city = "1";
+    script.onload = function () {
+      city = SSCity(map, function () { return isDark; }, function () { App.toast("Реалистичният 3D изглед е бавен на този телефон. Спрян е до следващото пускане."); });
+      if (cityOn) city.set(true);
+    };
+    script.onerror = function () { script.remove(); App.toast("Реалистичният 3D изглед не се зареди. Провери интернета."); };
+    document.head.append(script);
   }
   function updateEuropeCameras() {
     var source = map.getSource("eu-average");
@@ -1086,7 +1101,7 @@
   function center() { if (!map) return null; var c = map.getCenter(); return [c.lat, c.lng]; }
 
   window.SSMap = { onFix: onFix, refresh: refresh, recenter: function () { setFollow(true); recenter(); }, resetTrack: resetTrack,
-    setRoute: setRoute, setDest: setDest, center: center, setTheme: setTheme, roadArea: roadArea, follow: function () { setFollow(true); recenter(); } };
+    setRoute: setRoute, setDest: setDest, center: center, setTheme: setTheme, setCity: setCity, roadArea: roadArea, follow: function () { setFollow(true); recenter(); } };
   init();
   if (map) window.SSReports?.mount(map);
   if (window.SSWeather && map) SSWeather.mount(map);

@@ -547,6 +547,7 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
   <div class="row"><span>Резерв под ограничението</span>
     <select id="margin"><option value="0">0 км/ч</option><option value="3">3 км/ч</option><option value="5">5 км/ч</option><option value="10">10 км/ч</option></select></div>
   <div class="row"><span>Картата по посоката на движение</span><input type="checkbox" id="headUp"></div>
+  <div class="row"><span>Реалистичен 3D изглед (отблизо)</span><input type="checkbox" id="city3d"></div>
   <div class="row"><span>Тема</span><select id="themeSel"><option value="auto">автоматичен</option><option value="light">светъл</option><option value="dark">тъмен</option></select></div>
   <div class="row"><span>Гласови съобщения</span><input type="checkbox" id="voice"></div>
   <div class="row"><span>Глас</span><select id="voiceSel" style="max-width:60%"></select></div>
@@ -618,29 +619,31 @@ html.dark .road-badge{background:#223e64;color:#d6e7ff;border-color:#5578a6}
 <div class="toast" id="toast"></div>
 
 </div>
-<script defer src="install.js?v=2026.12.30-11"></script>
-<script defer src="viewport.js?v=2026.12.30-11"></script>
-<script defer src="towns.js?v=2026.12.30-11"></script>
-<script defer src="data.js?v=2026.12.30-11"></script>
+<script defer src="install.js?v=2026.12.30-12"></script>
+<script defer src="viewport.js?v=2026.12.30-12"></script>
+<script defer src="towns.js?v=2026.12.30-12"></script>
+<script defer src="data.js?v=2026.12.30-12"></script>
 <!-- Half a megabyte that only speed limits abroad need: app.js loads it after the map. -->
 <link id="roadCountries" rel="late" href="road-countries.js?v=f6192c262669">
-<script defer src="roadlim.js?v=2026.12.30-11"></script>
+<!-- Only for the setting „Реалистичен 3D изглед“: map.js loads it when it is on. -->
+<link id="realCity" rel="late" href="city3d.js?v=2026.12.30-12">
+<script defer src="roadlim.js?v=2026.12.30-12"></script>
 <script defer src="eu-cameras.js?v=7e14e43e981c"></script>
-<script defer src="cameras.js?v=2026.12.30-11"></script>
-<script defer src="geometry.js?v=2026.12.30-11"></script>
-<script defer src="direction-geometry.js?v=2026.12.30-11"></script>
+<script defer src="cameras.js?v=2026.12.30-12"></script>
+<script defer src="geometry.js?v=2026.12.30-12"></script>
+<script defer src="direction-geometry.js?v=2026.12.30-12"></script>
 <script defer src="eu-tracks.js?v=8e7944693761"></script>
-<script defer src="core.js?v=2026.12.30-11"></script>
-<script defer src="app.js?v=2026.12.30-11"></script>
-<script defer src="reports.js?v=2026.12.30-11"></script>
+<script defer src="core.js?v=2026.12.30-12"></script>
+<script defer src="app.js?v=2026.12.30-12"></script>
+<script defer src="reports.js?v=2026.12.30-12"></script>
 <script defer src="lib/maplibre-gl.js?v=45a9b07a9189"></script>
-<script defer src="wind3d.js?v=2026.12.30-11"></script>
-<script defer src="weather-zones.js?v=2026.12.30-11"></script>
-<script defer src="weather.js?v=2026.12.30-11"></script>
-<script defer src="google-driving.js?v=2026.12.30-11"></script>
-<script defer src="map.js?v=2026.12.30-11"></script>
-<script defer src="navcore.js?v=2026.12.30-11"></script>
-<script defer src="nav.js?v=2026.12.30-11"></script>
+<script defer src="wind3d.js?v=2026.12.30-12"></script>
+<script defer src="weather-zones.js?v=2026.12.30-12"></script>
+<script defer src="weather.js?v=2026.12.30-12"></script>
+<script defer src="google-driving.js?v=2026.12.30-12"></script>
+<script defer src="map.js?v=2026.12.30-12"></script>
+<script defer src="navcore.js?v=2026.12.30-12"></script>
+<script defer src="nav.js?v=2026.12.30-12"></script>
 <script defer src="feed-areas.js?v=4a3f3075344c"></script>
 </body>
 </html>
