@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   // ---------- нова версия: ако телефонът е запазил стара, презарежда се автоматично ----------
-  var APP_VERSION = "2026.12.30-11";
+  var APP_VERSION = "2026.12.30-13";
   try {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_VERSION && sessionStorage.getItem("ss_reload") !== j.v) {
@@ -16,7 +16,7 @@
     get: function (k, d) { try { var v = localStorage.getItem("ss_" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set: function (k, v) { try { localStorage.setItem("ss_" + k, JSON.stringify(v)); } catch (e) { } }
   };
-  var cfg = Object.assign({ margin: 3, voice: true, beep: true, silentSound: false, headUp: true, cams: true, roadLim: true, theme: "auto" }, store.get("cfg", {}));
+  var cfg = Object.assign({ margin: 3, voice: true, beep: true, silentSound: false, headUp: true, cams: true, roadLim: true, sofia3d: false, theme: "auto" }, store.get("cfg", {}));
   var camWatch = new SSCore.CamWatch(window.SS_CAMS || []);
   var manual = store.get("manual", {});           // ръчни калибрации
   var model, tracker, watchId = null, wake = null, demoTimer = null, lastFix = null;
@@ -42,9 +42,26 @@
   // ---------- звук и глас ----------
   var ac = null;
   var primed = false;
+  var previousAudioType = null;
   // iPhone заглушава сигналите в безшумен режим, освен ако ги обявим за възпроизвеждане (тогава музиката от друго приложение спира)
   function applySilentSound() {
-    try { if (navigator.audioSession) navigator.audioSession.type = cfg.silentSound ? "playback" : "auto"; } catch (e) { }
+    if (!cfg.silentSound) { restoreAudioSession(); return; }
+    try {
+      var session = navigator.audioSession;
+      if (!session) return;
+      var previous = session.type || "auto";
+      if (previous === "playback") return;
+      session.type = "playback";
+      previousAudioType = previous;
+    } catch (e) { }
+  }
+  function restoreAudioSession() {
+    if (!previousAudioType) return;
+    try {
+      var session = navigator.audioSession;
+      if (session && session.type === "playback") session.type = previousAudioType;
+      previousAudioType = null;
+    } catch (e) { }
   }
   function unlockAudio() {
     applySilentSound();
@@ -356,6 +373,7 @@
   function hush() {
     try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { }
     try { if (ac && ac.state === "running") ac.suspend(); } catch (e) { }
+    restoreAudioSession();
   }
   function toBackground() {
     resumeGps = resumeGps || watchId != null;
@@ -506,6 +524,8 @@
   $("roadLimOn").checked = cfg.roadLim;
   $("roadLimOn").onchange = function () { cfg.roadLim = this.checked; store.set("cfg", cfg); if (!cfg.roadLim) { $("roadLim").hidden = true; clearRoadWarning(); } };
   $("camsOn").onchange = function () { cfg.cams = this.checked; store.set("cfg", cfg); showCam(); if (window.SSMap) SSMap.refresh(); };
+  $("sofia3d").checked = cfg.sofia3d;
+  $("sofia3d").onchange = function () { cfg.sofia3d = this.checked; store.set("cfg", cfg); if (window.SSMap) SSMap.setSofia(cfg.sofia3d); };
   $("headUp").onchange = function () { cfg.headUp = this.checked; store.set("cfg", cfg); if (window.SSMap) SSMap.recenter(); };
   $("margin").onchange = function () { cfg.margin = +this.value; tracker.margin = cfg.margin; store.set("cfg", cfg); };
   $("voice").onchange = function () { cfg.voice = this.checked; store.set("cfg", cfg); };

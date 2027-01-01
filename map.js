@@ -215,6 +215,21 @@
     if (map.getSource("eu-camera-overview")) map.getSource("eu-camera-overview").setData("eu-cameras/overview.geojson");
     updateEuropeCameras();
     App.loadRoadCountries();
+    if (App.cfg.sofia3d) setSofia(true);
+  }
+  var sofia = null, sofiaOn = false;
+  function setSofia(on) {
+    sofiaOn = on;
+    if (sofia) { sofia.set(on); return; }
+    if (!on || !map || document.querySelector("script[data-sofia]")) return;
+    var script = document.createElement("script");
+    script.src = $("sofiaCity").href; script.dataset.sofia = "1";
+    script.onload = function () {
+      sofia = SSSofia(map, function () { return isDark; }, App.toast);
+      if (sofiaOn) sofia.set(true);
+    };
+    script.onerror = function () { script.remove(); App.toast("3D изгледът на София не се зареди. Провери интернета."); };
+    document.head.append(script);
   }
   function updateEuropeCameras() {
     var source = map.getSource("eu-average");
@@ -1086,7 +1101,7 @@
   function center() { if (!map) return null; var c = map.getCenter(); return [c.lat, c.lng]; }
 
   window.SSMap = { onFix: onFix, refresh: refresh, recenter: function () { setFollow(true); recenter(); }, resetTrack: resetTrack,
-    setRoute: setRoute, setDest: setDest, center: center, setTheme: setTheme, roadArea: roadArea, follow: function () { setFollow(true); recenter(); } };
+    setRoute: setRoute, setDest: setDest, center: center, setTheme: setTheme, setSofia: setSofia, roadArea: roadArea, follow: function () { setFollow(true); recenter(); } };
   init();
   if (map) window.SSReports?.mount(map);
   if (window.SSWeather && map) SSWeather.mount(map);
