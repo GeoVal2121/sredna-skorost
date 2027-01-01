@@ -42,9 +42,26 @@
   // ---------- звук и глас ----------
   var ac = null;
   var primed = false;
+  var previousAudioType = null;
   // iPhone заглушава сигналите в безшумен режим, освен ако ги обявим за възпроизвеждане (тогава музиката от друго приложение спира)
   function applySilentSound() {
-    try { if (navigator.audioSession) navigator.audioSession.type = cfg.silentSound ? "playback" : "auto"; } catch (e) { }
+    if (!cfg.silentSound) { restoreAudioSession(); return; }
+    try {
+      var session = navigator.audioSession;
+      if (!session) return;
+      var previous = session.type || "auto";
+      if (previous === "playback") return;
+      session.type = "playback";
+      previousAudioType = previous;
+    } catch (e) { }
+  }
+  function restoreAudioSession() {
+    if (!previousAudioType) return;
+    try {
+      var session = navigator.audioSession;
+      if (session && session.type === "playback") session.type = previousAudioType;
+      previousAudioType = null;
+    } catch (e) { }
   }
   function unlockAudio() {
     applySilentSound();
@@ -356,6 +373,7 @@
   function hush() {
     try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { }
     try { if (ac && ac.state === "running") ac.suspend(); } catch (e) { }
+    restoreAudioSession();
   }
   function toBackground() {
     resumeGps = resumeGps || watchId != null;

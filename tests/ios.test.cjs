@@ -39,8 +39,65 @@ test('A refused location is tried once more, then tracking stops and the guide o
 test('Sound in silent mode is off by default and changes only the audio session of the phone',()=>{
   assert.match(app,/silentSound: false/);
   const cfg={silentSound:false},navigator={audioSession:{type:'auto'}},c=vm.createContext({cfg,navigator});
-  vm.runInContext(cut('  function applySilentSound()','  function unlockAudio()'),c);
+  vm.runInContext(cut('  var ac = null;','  function unlockAudio()'),c);
   c.applySilentSound();assert.equal(navigator.audioSession.type,'auto');
   cfg.silentSound=true;c.applySilentSound();assert.equal(navigator.audioSession.type,'playback');
   delete navigator.audioSession;c.applySilentSound();
+});
+
+function audioPage(audioSession={type:'auto'}) {
+  const events={},els={},$=id=>els[id]??={classList:{add(){},remove(){}}};
+  const listen=(name,fn)=>{events[name]=fn;};
+  const ac={state:'suspended',async resume(){this.state='running';},suspend(){this.state='suspended';}};
+  const c=vm.createContext({
+    $,cfg:{silentSound:true},watchId:null,demoTimer:null,wake:null,tracker:{},events,
+    navigator:{audioSession,geolocation:{watchPosition(){return 0;},clearWatch(){}}},
+    window:{AudioContext:function(){return ac;},isSecureContext:true,addEventListener:listen},
+    document:{visibilityState:'visible',addEventListener:listen},store:{set(){}},
+    onFix(){},clearRoadWarning(){},stopDemo(){},applyTheme(){},loadRoadCountries(){},followTravel(){}
+  });
+  vm.runInContext(cut('  var ac = null;','  function say(')+
+    cut('  function start(resumed)','  // тъмен режим')+
+    cut('  $("silentSound").onchange','  $("beep").onchange'),c);
+  return c;
+}
+test('Stop releases playback without changing the saved preference; a new start reapplies it',()=>{
+  const c=audioPage(),s=c.navigator.audioSession;
+  c.start();assert.equal(s.type,'playback');
+  c.stop();assert.equal(s.type,'auto');assert.equal(c.cfg.silentSound,true);
+  assert.equal(c.ac.state,'suspended');
+  c.start();assert.equal(s.type,'playback');
+  c.$('silentSound').onchange.call({checked:false});assert.equal(s.type,'auto');
+  c.stop();c.start();assert.equal(s.type,'auto');
+});
+test('Background and pagehide release playback even during a call; only active GPS restarts',()=>{
+  const c=audioPage(),s=c.navigator.audioSession;
+  c.start();c.ac.state='interrupted';
+  c.document.visibilityState='hidden';c.events.visibilitychange();assert.equal(s.type,'auto');
+  c.events.pagehide();assert.equal(s.type,'auto');
+  c.document.visibilityState='visible';c.events.visibilitychange();
+  assert.equal(s.type,'playback');assert.equal(c.ac.state,'running');
+  c.stop();c.events.pagehide();c.events.visibilitychange();
+  assert.equal(c.watchId,null);assert.equal(s.type,'auto');
+});
+test('Touch after a call resumes active tracking audio but cannot undo Stop',()=>{
+  const c=audioPage(),s=c.navigator.audioSession;
+  c.start();c.ac.state='interrupted';c.events.touchend();
+  assert.equal(c.ac.state,'running');assert.equal(s.type,'playback');
+  c.stop();c.events.touchend();
+  assert.equal(c.ac.state,'suspended');assert.equal(s.type,'auto');
+});
+test('Repeated unlock and hush restore the original mode once, even without GPS',()=>{
+  const c=audioPage({type:'ambient'}),s=c.navigator.audioSession;
+  c.unlockAudio();c.unlockAudio();assert.equal(s.type,'playback');
+  c.hush();assert.equal(s.type,'ambient');
+  c.unlockAudio();c.events.pagehide();assert.equal(s.type,'ambient');
+  s.type='playback';c.hush();assert.equal(s.type,'playback');
+});
+test('Missing or restricted audioSession does not prevent starting and stopping',()=>{
+  for(const session of [null,{get type(){return 'auto';},set type(value){throw Error('blocked');}}]){
+    const c=audioPage(session);
+    c.start();assert.equal(c.ac.state,'running');
+    c.stop();assert.equal(c.ac.state,'suspended');assert.equal(c.cfg.silentSound,true);
+  }
 });
